@@ -61,7 +61,7 @@ const print = () => window.print()
         <p v-else-if="perfect && decoration==='confetti' && rewardText" class="reward-text">{{rewardText}}</p>
       </div>
       <div class="result-score">
-        <div v-if="settings.charts" class="score-ring" :style="{'--ring':`conic-gradient(var(--accent) ${totals.percent}%, var(--field) 0)`}"><strong>{{totals.percent}}٪</strong></div>
+        <div v-if="settings.charts" class="score-ring" :style="{'--ring':`conic-gradient(var(--control-accent) ${totals.percent}%, var(--field) 0)`}"><strong>{{totals.percent}}٪</strong></div>
         <strong v-else class="score-text">{{totals.percent}}٪</strong>
         <bdi class="muted">{{score}} من {{totals.possible}}</bdi>
       </div>
@@ -186,7 +186,7 @@ const print = () => window.print()
 .layout-selector button {padding-inline:.65rem;white-space:nowrap}
 .layout-selector button[aria-pressed=true] {
   color:var(--accent-text);
-  border-color:var(--accent);
+  border-color:var(--control-accent);
   background:color-mix(in srgb,var(--accent) 12%,var(--card));
 }
 .review-cards {display:grid;gap:.85rem;grid-template-columns:minmax(0,1fr);align-items:start}

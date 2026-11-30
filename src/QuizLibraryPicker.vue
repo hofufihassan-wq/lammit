@@ -113,9 +113,9 @@ function clearTables(operation) { updateTables({...tables.value,[operation]:[]})
   position:absolute;inset:0;width:100%;height:100%;margin:0;opacity:0;cursor:inherit;
 }
 .library-option:has(input:checked),.math-option:has(input:checked) {
-  border-color:var(--accent);background:color-mix(in srgb,var(--accent) 13%,var(--field));
+  border-color:var(--control-accent);background:color-mix(in srgb,var(--accent) 13%,var(--field));
 }
-.library-option:has(input:focus-visible),.math-option:has(input:focus-visible) {outline:2px solid var(--accent);outline-offset:2px}
+.library-option:has(input:focus-visible),.math-option:has(input:focus-visible) {outline:2px solid var(--control-accent);outline-offset:2px}
 .library-option:has(input:disabled) {opacity:.65;cursor:not-allowed}
 .library-option-image {width:2.4rem;height:2.4rem;object-fit:cover;border-radius:.7rem;flex:none}
 .library-option-body {display:grid;gap:.16rem;min-width:0;flex:1}
@@ -123,7 +123,7 @@ function clearTables(operation) { updateTables({...tables.value,[operation]:[]})
 .library-option-body small {color:var(--muted);font-weight:500}
 .picked-icon {display:grid;place-items:center;border:1px solid var(--border);border-radius:.4rem;width:1.3rem;height:1.3rem;flex:none}
 .picked-icon svg {visibility:hidden}
-.library-option:has(input:checked) .picked-icon {background:var(--accent);border-color:var(--accent);color:var(--primary-ink)}
+.library-option:has(input:checked) .picked-icon {background:var(--control-accent);border-color:var(--control-accent);color:var(--primary-ink)}
 .library-option:has(input:checked) .picked-icon svg {visibility:visible}
 .math-picker,.table-picker {margin:0;padding:.55rem;border-color:var(--border)}
 .math-picker legend {font-weight:800;padding-inline:.3rem;color:var(--accent-text)}
@@ -142,7 +142,7 @@ function clearTables(operation) { updateTables({...tables.value,[operation]:[]})
   border:1px solid var(--border);border-radius:.55rem;background:var(--field);text-align:center;cursor:pointer;
 }
 .math-option:has(input:checked),.math-option[aria-pressed="true"] {
-  color:var(--accent-text);border-color:var(--accent);background:color-mix(in srgb,var(--accent) 13%,var(--field));
+  color:var(--accent-text);border-color:var(--control-accent);background:color-mix(in srgb,var(--accent) 13%,var(--field));
 }
 .all-tables {padding-inline:.6rem}
 </style>

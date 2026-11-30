@@ -103,7 +103,7 @@ function move(i) { if (canMove(i)) { emit('move',i); map.value=false } }
   aspect-ratio:1;
   flex:none;
   border-radius:50%;
-  background:conic-gradient(var(--accent) var(--completion), var(--border) 0);
+  background:conic-gradient(var(--control-accent) var(--completion), var(--border) 0);
   color:var(--accent-text);
   font-size:.9rem;
   font-variant-numeric:tabular-nums;

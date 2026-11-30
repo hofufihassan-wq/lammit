@@ -436,7 +436,7 @@ const syncSystem = event => darkSystem.value=event.matches
 watch(theme,value=>document.documentElement.dataset.theme=value,{immediate:true})
 watch(currentPalette, styles=>{
   const root=document.documentElement.style
-  for (const property of ['--bg','--card','--field','--border','--accent','--accent-text','--hero','--hero-accent','--primary-ink']) {
+  for (const property of ['--bg','--card','--field','--border','--accent','--control-accent','--accent-text','--hero','--hero-accent','--primary-ink']) {
     if (styles[property]) root.setProperty(property,styles[property])
     else root.removeProperty(property)
   }

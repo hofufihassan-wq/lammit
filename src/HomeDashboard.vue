@@ -181,9 +181,8 @@ const percent = number => arabicNumber.format(number)+'٪'
   transform:scale(1.09);
   mask-image:radial-gradient(ellipse 54% 61%,black 66%,transparent 100%);
 }
-:global(:root[data-theme=light]) .dashboard-art img,
-:global(:root[data-theme=coffee]) .dashboard-art img {mix-blend-mode:multiply;opacity:.83}
-:global(:root[data-theme=coffee]) .dashboard-art img {filter:sepia(.7) hue-rotate(337deg)}
+:root:is([data-theme=light],[data-theme=coffee]) .dashboard-art img {mix-blend-mode:multiply;opacity:.83}
+:root[data-theme=coffee] .dashboard-art img {filter:sepia(.7) hue-rotate(337deg)}
 .dashboard-resume {
   display:flex;
   align-items:center;
@@ -269,11 +268,11 @@ const percent = number => arabicNumber.format(number)+'٪'
   width:min(58%,1.8rem);
   height:max(3px,var(--score-height));
   border-radius:.42rem .42rem 0 0;
-  background:linear-gradient(to top,color-mix(in srgb,var(--accent) 38%,var(--card)),color-mix(in srgb,var(--accent) 76%,var(--card)));
+  background:var(--control-accent);
 }
 .latest-score .dashboard-bar-fill {
-  background:linear-gradient(to top,color-mix(in srgb,var(--accent) 63%,var(--card)),var(--accent));
-  box-shadow:0 0 .7rem color-mix(in srgb,var(--accent) 26%,transparent);
+  background:linear-gradient(to top,var(--control-accent),var(--accent-text));
+  box-shadow:0 0 .7rem color-mix(in srgb,var(--control-accent) 26%,transparent);
 }
 .dashboard-bar-tooltip {
   position:absolute;

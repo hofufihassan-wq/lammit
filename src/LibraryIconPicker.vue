@@ -65,8 +65,8 @@ const selected = computed(() => findLibraryIcon(model.value))
   line-height: 1.15;
   cursor: pointer;
 }
-.emblem-choice:hover, .emblem-choice.chosen { border-color: var(--accent); background: color-mix(in srgb, var(--accent) 11%, var(--card)); }
-.emblem-choice:has(input:focus-visible) { outline: .15rem solid var(--accent); outline-offset: .12rem; }
+.emblem-choice:hover, .emblem-choice.chosen { border-color: var(--control-accent); background: color-mix(in srgb, var(--accent) 11%, var(--card)); }
+.emblem-choice:has(input:focus-visible) { outline: .15rem solid var(--control-accent); outline-offset: .12rem; }
 .emblem-choice input {
   z-index: 1;
   position: absolute;

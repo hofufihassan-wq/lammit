@@ -34,7 +34,7 @@ const count=(operation,number)=>arabicNumber.format(props.questions.filter(q=>in
 .numbers-grid {grid-template-columns:repeat(4,minmax(0,1fr))}
 .math-folder {justify-content:start;text-align:start;gap:.75rem;min-height:93px}
 .folder-icon {display:grid;position:relative;place-items:center;flex:none;width:3rem;height:3rem;border-radius:.9rem;background:color-mix(in srgb,var(--accent) 14%,var(--field));color:var(--accent-text)}
-.folder-icon b {position:absolute;inset:auto -.22rem -.16rem auto;display:grid;place-items:center;width:1.2rem;height:1.2rem;border-radius:.4rem;background:var(--accent);color:var(--primary-ink);line-height:1}
+.folder-icon b {position:absolute;inset:auto -.22rem -.16rem auto;display:grid;place-items:center;width:1.2rem;height:1.2rem;border-radius:.4rem;background:var(--control-accent);color:var(--primary-ink);line-height:1}
 .folder-label {display:grid;min-width:0;gap:.28rem;flex:1}
 .folder-label small {font-weight:500;color:var(--muted)}
 .folder-arrow {color:var(--accent-text);transition:transform .18s ease}

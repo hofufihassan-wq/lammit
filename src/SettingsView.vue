@@ -278,7 +278,7 @@ const clickSection = key => {
 .settings-layout {display:grid;grid-template-columns:minmax(9.5rem,12rem) minmax(0,1fr);gap:1rem;align-items:start}
 .settings-sections {position:sticky;top:1rem;display:grid;gap:.28rem;padding:.45rem}
 .settings-sections button {display:grid;grid-template-columns:auto 1fr auto;gap:.45rem;text-align:start;padding-inline:.65rem;min-width:0}
-.settings-sections button[aria-current] {background:color-mix(in srgb,var(--accent) 15%,var(--field));color:var(--accent-text);border-color:color-mix(in srgb,var(--accent) 33%,var(--border))}
+.settings-sections button[aria-current] {background:color-mix(in srgb,var(--accent) 15%,var(--field));color:var(--accent-text);border-color:var(--control-accent)}
 .settings-section-arrow {opacity:.62}
 .settings-content {display:grid;gap:1rem;min-width:0}
 .settings-panel {display:grid;gap:.88rem;scroll-margin-top:1rem}
@@ -325,7 +325,7 @@ const clickSection = key => {
   display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:.3rem;
   padding:.55rem;border:1px solid var(--border);border-radius:10px;background:var(--card);
 }
-.settings-voice-tile.selected {border-color:color-mix(in srgb,var(--accent) 60%,var(--border));background:color-mix(in srgb,var(--accent) 9%,var(--card))}
+.settings-voice-tile.selected {border-color:var(--control-accent);background:color-mix(in srgb,var(--accent) 9%,var(--card))}
 .settings-voice-tile small {display:block;margin-inline-start:1.55rem}
 .settings-voice-choice {display:flex;align-items:center;gap:.35rem;font-size:.9rem;cursor:pointer}
 .settings-voice-choice input {margin:0}
@@ -348,10 +348,10 @@ const clickSection = key => {
 }
 .settings-reward-option input {position:absolute;inset-block-start:.4rem;inset-inline-start:.4rem;width:.85rem;height:.85rem;margin:0}
 .settings-reward-option svg {color:var(--muted)}
-.settings-reward-option:hover,.settings-reward-option:has(input:checked) {border-color:var(--accent)}
+.settings-reward-option:hover,.settings-reward-option:has(input:checked) {border-color:var(--control-accent)}
 .settings-reward-option:has(input:checked) {background:color-mix(in srgb,var(--accent) 12%,var(--card));color:var(--accent-text)}
 .settings-reward-option:has(input:checked) svg {color:inherit}
-.settings-reward-option:has(input:focus-visible) {outline:2px solid var(--accent);outline-offset:3px}
+.settings-reward-option:has(input:focus-visible) {outline:2px solid var(--control-accent);outline-offset:3px}
 .settings-reward-text {font-size:.89rem}
 .settings-reward-text input {background:var(--card)}
 @media(max-width:850px) {

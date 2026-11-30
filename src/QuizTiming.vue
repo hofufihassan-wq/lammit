@@ -82,7 +82,7 @@ const countDisabled = value => typeof value==='number' ? value>props.available :
   cursor:pointer;
 }
 .timing-count:has(input:checked) {
-  border-color:var(--accent);
+  border-color:var(--control-accent);
   background:color-mix(in srgb,var(--accent) 13%,var(--field));
   color:var(--accent-text);
 }
@@ -102,7 +102,7 @@ const countDisabled = value => typeof value==='number' ? value>props.available :
 }
 .timing-range {padding-inline:.15rem}
 .timing-range input {
-  --timer-track:linear-gradient(to left,var(--accent) 0 var(--timer-fill),color-mix(in srgb,var(--accent) 10%,var(--border)) var(--timer-fill) 100%);
+  --timer-track:linear-gradient(to left,var(--control-accent) 0 var(--timer-fill),color-mix(in srgb,var(--accent) 10%,var(--border)) var(--timer-fill) 100%);
   appearance:none;
   -webkit-appearance:none;
   display:block;
@@ -127,8 +127,8 @@ const countDisabled = value => typeof value==='number' ? value>props.available :
   margin-block-start:-.36rem;
   border:2px solid var(--card);
   border-radius:50%;
-  background:var(--accent);
-  box-shadow:0 0 0 1px var(--accent),0 2px 9px #0003;
+  background:var(--control-accent);
+  box-shadow:0 0 0 1px var(--control-accent),0 2px 9px #0003;
   transition:transform .16s ease;
 }
 .timing-range input::-moz-range-thumb {
@@ -136,8 +136,8 @@ const countDisabled = value => typeof value==='number' ? value>props.available :
   height:1rem;
   border:2px solid var(--card);
   border-radius:50%;
-  background:var(--accent);
-  box-shadow:0 0 0 1px var(--accent),0 2px 9px #0003;
+  background:var(--control-accent);
+  box-shadow:0 0 0 1px var(--control-accent),0 2px 9px #0003;
   transition:transform .16s ease;
 }
 .timing-range input:is(:hover,:focus-visible)::-webkit-slider-thumb {transform:scale(1.13)}

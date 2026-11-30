@@ -63,10 +63,10 @@ const checked = defineModel({ type:Boolean })
   transition:transform .16s,background .16s;
 }
 .setting-switch input:checked + .setting-switch-track {
-  background:var(--accent);
-  border-color:var(--accent);
+  background:var(--control-accent);
+  border-color:var(--control-accent);
 }
 .setting-switch input:checked + .setting-switch-track::before {background:var(--primary-ink);transform:translateX(-1.04rem)}
-.setting-switch input:focus-visible + .setting-switch-track {outline:2px solid var(--accent);outline-offset:3px}
+.setting-switch input:focus-visible + .setting-switch-track {outline:2px solid var(--control-accent);outline-offset:3px}
 .setting-switch-disabled {opacity:.55;cursor:not-allowed}
 </style>
