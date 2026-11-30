@@ -5,6 +5,7 @@ import {
   List, Mic, Monitor, Moon, Palette, PartyPopper, Play, RotateCcw, Settings2, SlidersHorizontal, Star, Sun, Volume2, VolumeX
 } from '@lucide/vue'
 import audioSources from './assets/audio/effects/SOURCES.md?url&no-inline'
+import { cleanWheelChance } from './reward-wheel'
 import QuizOptions from './QuizOptions.vue'
 import SettingSwitch from './SettingSwitch.vue'
 import { preferences } from './model'
@@ -76,6 +77,15 @@ const content = ref(null)
 const coffeePreview = computed(() => palette('coffee', props.settings))
 const voiceAvailable = id => props.voiceAvailability?.[id] !== false
 const effectAvailable = id => props.effectAvailability?.[id] !== false
+const wheelPrizes = [
+  {key:'rewardText',name:'المكافأة الأولى',chance:'نسبة حظ المكافأة الأولى',example:'مثال: اختيار النشاط القادم'},
+  {key:'wheelSecond',name:'المكافأة الثانية',chance:'نسبة حظ المكافأة الثانية',example:'مثال: نجمة إضافية'}
+]
+function setWheelChance(event,index) {
+  const chance=cleanWheelChance(event.target.valueAsNumber)
+  props.settings.wheelChance=index===0 ? chance : 100-chance
+  event.target.value=chance
+}
 function themePreview(id) {
   if (id==='dark') return { '--swatch-accent':props.settings.darkAccent }
   if (id==='light') return { '--swatch-accent':props.settings.lightAccent }
@@ -242,7 +252,26 @@ const clickSection = key => {
                 <span>{{ reward.title }}</span>
               </label>
             </div>
-            <label v-if="settings.reward!=='none'" class="settings-reward-text">
+            <template v-if="settings.reward==='wheel'">
+              <div class="settings-wheel-prizes">
+                <div v-for="(prize,index) in wheelPrizes" :key="prize.key" class="settings-wheel-prize">
+                  <label class="settings-reward-text">
+                    {{ prize.name }}
+                    <input v-model="settings[prize.key]" type="text" maxlength="120" :placeholder="prize.example">
+                  </label>
+                  <label class="settings-reward-text">
+                    نسبة الحظ
+                    <span class="settings-wheel-chance">
+                      <input :value="index===0 ? settings.wheelChance : 100-settings.wheelChance" type="number"
+                        min="0" max="100" step="1" inputmode="numeric" :aria-label="prize.chance" @change="setWheelChance($event,index)">
+                      <span aria-hidden="true">٪</span>
+                    </span>
+                  </label>
+                </div>
+              </div>
+              <p class="muted">مجموع النسب ١٠٠٪. المكافأة ذات حظ ٠٪ تستبعد من السحب.</p>
+            </template>
+            <label v-else-if="settings.reward!=='none'" class="settings-reward-text">
               المكافأة (اختياري)
               <input v-model="settings.rewardText" type="text" maxlength="120" placeholder="مثال: اختيار النشاط القادم">
             </label>
@@ -354,6 +383,11 @@ const clickSection = key => {
 .settings-reward-option:has(input:focus-visible) {outline:2px solid var(--control-accent);outline-offset:3px}
 .settings-reward-text {font-size:.89rem}
 .settings-reward-text input {background:var(--card)}
+.settings-wheel-prizes {display:grid;gap:.55rem}
+.settings-wheel-prize {display:grid;grid-template-columns:minmax(0,1fr) minmax(6rem,8rem);gap:.65rem;align-items:end}
+.settings-wheel-chance {position:relative;display:grid;align-items:center}
+.settings-wheel-chance input {padding-inline-end:1.65rem;font-variant-numeric:tabular-nums}
+.settings-wheel-chance > span {position:absolute;inset-inline-end:.55rem;color:var(--muted);pointer-events:none}
 @media(max-width:850px) {
   .settings-layout {grid-template-columns:minmax(0,1fr);gap:.75rem}
   .settings-sections {position:static;grid-template-columns:repeat(5,minmax(0,1fr))}
@@ -370,6 +404,7 @@ const clickSection = key => {
   .settings-color-grid,.settings-range-grid,.settings-switch-grid {grid-template-columns:1fr}
   .settings-sample-grid {grid-template-columns:repeat(2,minmax(0,1fr))}
   .settings-reward-options {grid-template-columns:repeat(2,minmax(0,1fr))}
+  .settings-wheel-prize {grid-template-columns:minmax(0,1fr) 6rem;gap:.45rem}
   .settings-reset-audio {margin-inline-start:0}
 }
 .audio-source-link {color:var(--accent-text);font-size:.88rem;justify-self:start}

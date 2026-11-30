@@ -28,6 +28,7 @@ import { download, imageFile, load, save } from './storage'
 import { isHexColor, nextTheme, palette, themeLabels } from './appearance'
 import { effectAvailability, makeAudioFeedback } from './audio-feedback'
 import { audioDefaults, audioSettings, feedbackTier } from './audio-policy'
+import { cleanWheelChance, resultWheel, rewardWheel, wheelWinner } from './reward-wheel'
 import { freshLibraries, mergeParticipants, snapshot, starterVersion } from './workspace-data'
 
 const state = reactive({ starterVersion, libraries:[], results:[], participants:[], settings:{...preferences}, active:null })
@@ -49,6 +50,7 @@ const now = ref(Date.now())
 const library = computed(() => state.libraries.find(l=>l.id===libId.value))
 const result = computed(() => state.results.find(r=>r.id===resultId.value))
 const setup = ref(null), setupError=ref(''), participantError=ref(''), freshResult=ref('')
+const savingReward = ref('')
 const system = matchMedia('(prefers-color-scheme: dark)')
 const darkSystem = ref(system.matches)
 const theme = computed(() => state.settings.theme==='system' ? (darkSystem.value?'dark':'light') : state.settings.theme)
@@ -116,9 +118,14 @@ function saveState() {
   const payload = snapshot(state)
   pendingWrites++
   writing = writing.then(async()=>{
-    try { revision = await save(payload,revision); storageError.value='' }
+    try {
+      revision = await save(payload,revision)
+      storageError.value=''
+      return true
+    }
     catch (error) {
       storageError.value=error?.code==='STORAGE_CONFLICT' ? error.message : 'تعذّر حفظ البيانات على هذا الجهاز. تحقّق من مساحة التخزين أو صدّر نسخة احتياطية.'
+      return false
     } finally {
       pendingWrites--
       if (!pendingWrites && !saveScheduled) saving.value=false
@@ -325,6 +332,30 @@ function requestSubmit() {
 function captureReward(graded) {
   graded.reward=state.settings.reward
   graded.rewardText=state.settings.rewardText
+  if (graded.reward==='wheel') {
+    graded.wheel=rewardWheel(state.settings.rewardText,state.settings.wheelSecond,state.settings.wheelChance)
+  } else delete graded.wheel
+}
+async function spinReward(key) {
+  const graded=result.value
+  const mode=graded?.reward || state.settings.reward
+  if (!graded || graded.id!==key || mode!=='wheel' || savingReward.value || graded.wheelWinner!=null ||
+    feedbackTier(summary(graded))!=='perfect') return
+
+  savingReward.value=key
+  const previousMode=graded.reward
+  const previousWheel=graded.wheel
+  graded.reward='wheel'
+  graded.wheel=resultWheel(graded,state.settings)
+  graded.wheelWinner=wheelWinner(graded.wheel.chance)
+  // Let the queued snapshot capture the prize before displaying it.
+  await Promise.resolve()
+  if (!await writing) {
+    graded.reward=previousMode
+    graded.wheel=previousWheel
+    delete graded.wheelWinner
+  }
+  savingReward.value=''
 }
 function showResult(key,animate=false) { freshResult.value=animate?key:''; resultId.value=key; go('result') }
 function manualGrade(index,correct) {
@@ -377,7 +408,9 @@ async function selectBackup(event) {
       const expired=Object.fromEntries(questions.filter(q=>run.expired?.[q.id]===true).map(q=>[q.id,true]))
       const reward=['confetti','wheel','stars','none'].includes(run.reward)?run.reward:undefined
       const rewardText=typeof run.rewardText==='string'?run.rewardText.slice(0,120):undefined
-      return {...run,questions,answers,reward,rewardText,avatar:safeImage(run.avatar),options:cleanSettings(run.options),
+      const wheel=completed && run.wheel && reward==='wheel' ? rewardWheel(run.wheel.first,run.wheel.second,run.wheel.chance) : undefined
+      const wheelWinner=wheel && (run.wheelWinner===0 && wheel.chance>0 || run.wheelWinner===1 && wheel.chance<100) ? run.wheelWinner : undefined
+      return {...run,questions,answers,reward,rewardText,wheel,wheelWinner,avatar:safeImage(run.avatar),options:cleanSettings(run.options),
         seconds,questionTime,expired,questionDeadline:seconds && Number.isFinite(run.questionDeadline)?Math.max(0,run.questionDeadline):0}
     }
     const results=raw.results.map(r=>validateRun(r,true))
@@ -400,6 +433,8 @@ function cleanSettings(input) {
   settings.reward=['confetti','wheel','stars','none'].includes(input?.reward)
     ? input.reward : input?.celebrate===false ? 'none' : 'confetti'
   settings.rewardText=settings.rewardText.slice(0,120)
+  settings.wheelSecond=settings.wheelSecond.slice(0,120)
+  settings.wheelChance=cleanWheelChance(settings.wheelChance)
   Object.assign(settings,audioSettings(input))
   return settings
 }
@@ -596,7 +631,8 @@ onUnmounted(()=>{clearInterval(interval);clearTimeout(toastTimer);system.removeE
 
       <Quiz v-else-if="page==='quiz' && state.active" :run="state.active" :now="now" @answer="answer" @move="move" @mark="mark" @submit="requestSubmit" @exit="showModal('exit')"/>
       <ConfirmRun v-else-if="page==='confirm' && state.active" :run="state.active" :answered-count="activeAnswered" :now="now" @back="go('quiz')" @submit="submit"/>
-      <Result v-else-if="page==='result' && result" :result="result" :settings="state.settings" :fresh="freshResult===result.id" @retry="configure([],result,$event)" @go="go" @grade="manualGrade" @layout="state.settings.reviewLayout=$event"/>
+      <Result v-else-if="page==='result' && result" :result="result" :settings="state.settings" :fresh="freshResult===result.id"
+        :saving-reward="savingReward===result.id" @spin="spinReward" @retry="configure([],result,$event)" @go="go" @grade="manualGrade" @layout="state.settings.reviewLayout=$event"/>
 
       <template v-else-if="page==='history'">
         <div class="page-title row between wrap"><div><h1>سجل الاختبارات</h1><p class="muted">راجع نتائجك وتابع تقدّمك.</p></div><button :disabled="!history.length" @click="exportResults"><Download :size="17"/> تصدير النتائج</button></div>

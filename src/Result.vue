@@ -4,14 +4,15 @@ import { ArrowLeft, CheckCircle2, CircleX, ClipboardList, Clock3, Grid3X3, List,
 import RewardWheel from './RewardWheel.vue'
 import { feedback, feedbackTier } from './audio-policy'
 import { correctAnswer, date, displayAnswer, duration, statuses, summary } from './model'
+import { resultWheel } from './reward-wheel'
 
-const props = defineProps({result:Object,settings:Object,fresh:Boolean})
-const emit = defineEmits(['retry','go','grade','layout'])
+const props = defineProps({result:Object,settings:Object,fresh:Boolean,savingReward:Boolean})
+const emit = defineEmits(['retry','go','grade','layout','spin'])
 const filter = ref('')
 watch(() => props.result.id, () => { filter.value='' })
 
 const totals = computed(() => summary(props.result))
-const perfect = computed(() => totals.value.possible > 0 && totals.value.correct === props.result.questions.length)
+const perfect = computed(() => feedbackTier(totals.value)==='perfect')
 const reward = computed(()=>props.settings.reward || (props.settings.celebrate?'confetti':'none'))
 const celebrate = computed(() => props.fresh && perfect.value && decoration.value!=='none' && props.settings.effects && props.settings.motion && props.result.options.effects)
 const rewardText = computed(()=>props.result.rewardText ?? props.settings.rewardText)
@@ -53,8 +54,7 @@ const print = () => window.print()
         <p class="result-message">
           {{totals.pending ? 'توجد إجابات تنتظر التصحيح اليدوي.' : feedback[feedbackTier(totals)]?.phrase || 'كل مراجعة فرصة لتثبيت ما تعلّمته.'}}
         </p>
-        <RewardWheel v-if="perfect && decoration==='wheel'" :text="rewardText" :animate="celebrate"/>
-        <div v-else-if="perfect && decoration==='stars'" class="reward-stars row" :class="{sparkle:celebrate}" role="status">
+        <div v-if="perfect && decoration==='stars'" class="reward-stars row" :class="{sparkle:celebrate}" role="status">
           <Star v-for="n in 3" :key="n" :size="n===2?26:19" aria-hidden="true"/>
           <strong>{{rewardText || 'مكافأة الدرجة الكاملة'}}</strong>
         </div>
@@ -66,6 +66,9 @@ const print = () => window.print()
         <bdi class="muted">{{score}} من {{totals.possible}}</bdi>
       </div>
     </section>
+
+    <RewardWheel v-if="perfect && decoration==='wheel'" :key="result.id" :config="resultWheel(result,settings)"
+      :winner="savingReward ? undefined : result.wheelWinner" :animate="settings.motion" :saving="savingReward" @spin="emit('spin',result.id)"/>
 
     <div class="result-metrics">
       <div class="panel metric correct"><span class="metric-icon"><CheckCircle2 :size="20"/></span><span>صحيحة</span><strong>{{totals.correct}}</strong></div>

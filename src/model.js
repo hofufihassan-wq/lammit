@@ -1,5 +1,6 @@
 import { audioDefaults } from './audio-policy.js'
 import { defaultCoffee, defaultDark, defaultLight } from './appearance.js'
+import { defaultWheelChance } from './reward-wheel.js'
 
 export const id = () => crypto.randomUUID()
 export const copy = value => JSON.parse(JSON.stringify(value))
@@ -14,7 +15,8 @@ export const preferences = {
   theme:'dark', darkAccent:defaultDark, lightAccent:defaultLight, coffeeShade:defaultCoffee, font:100, motion:true, effects:true, shuffle:false, shuffleOptions:false,
   back:true, skip:true, edit:true, mark:true, map:true, progress:true, count:true, clock:true,
   autosave:true, confirm:true, ...audioDefaults,
-  explanations:true, charts:true, duration:true, celebrate:true, reward:'confetti', rewardText:'', review:true, reviewLayout:'list'
+  explanations:true, charts:true, duration:true, celebrate:true, reward:'confetti', rewardText:'',
+  wheelSecond:'', wheelChance:defaultWheelChance, review:true, reviewLayout:'list'
 }
 export const choice = (text = '') => ({ id:id(), text, image:'' })
 export function question(type = 'choice') {

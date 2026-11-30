@@ -28,8 +28,14 @@
 
 ## التعليق العربي المرفق
 
+وُلّدت عبارات النتائج الست محليًا باستخدام **Supertonic 3** من **Supertone** مع **sherpa-onnx 2.0.3**. استُخدم المتحدث **M2** للصوت الرجالي والمتحدثة **F2** للصوت النسائي. ضُبطت علامات الوقف وتشكيل بعض الكلمات، ثم وُحّد مستوى الصوت وحُفظت العبارات بصيغة MP3. يحمّل الموقع المقاطع الجاهزة من مجلد `voices/`.
+
+تُرخص أوزان Supertonic 3 وفق **OpenRAIL-M**، وتُرخص أمثلة الشفرة وفق **MIT**. [المشروع والمصدر](https://github.com/supertone-oss-archive/supertonic) · [ترخيص النموذج](https://huggingface.co/supertone-oss-archive/supertonic-3/blob/main/LICENSE) · [الأوزان المستخدمة](https://github.com/k2-fsa/sherpa-onnx/releases/download/tts-models/sherpa-onnx-supertonic-3-tts-int8-2026-05-11.tar.bz2)
+
+## التعليق العربي السابق
+
 وُلّدت مقاطع نتائج المسابقات مسبقًا بواسطة **sherpa-onnx 1.12.28** من نموذجَي **OpenVoiceOS** ‏`phoonnx_ar-SA_miro_espeak_V2` (صوت رجولي) و`phoonnx_ar-SA_dii_espeak` (صوت نسائي)، باستخدام الأوزان المنشورة مع Sherpa-ONNX. عُدّل تشكيل النص وعلامات الوقف، وثُبّت مستوى المقاطع ثم رُمّزت إلى MP3. يُشغّل الموقع الملفات محليًا.
 
-تخضع مقاطع التعليق المولّدة في مجلد `voices/` لترخيص [CC BY-NC-SA 4.0](https://creativecommons.org/licenses/by-nc-sa/4.0/)، وفق ترخيص النموذجين. حقوق هذه المقاطع منفصلة عن تراخيص المؤثرات أعلاه.
+تخضع مقاطع التعليق المحفوظة في `legacy/openvoiceos/` لترخيص CC BY-NC-SA 4.0، وفق ترخيص النموذجين. [نص الترخيص](https://creativecommons.org/licenses/by-nc-sa/4.0/)
 
 [نموذج Miro V2 ومصدره](https://huggingface.co/OpenVoiceOS/phoonnx_ar-SA_miro_espeak_V2) · [نموذج Dii ومصدره](https://huggingface.co/OpenVoiceOS/phoonnx_ar-SA_dii_espeak) · [أوزان Sherpa-ONNX](https://github.com/k2-fsa/sherpa-onnx/releases/tag/tts-models) · [توضيح الترخيص من المؤلف](https://github.com/k2-fsa/sherpa-onnx/pull/2480)
