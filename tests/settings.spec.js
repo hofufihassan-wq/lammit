@@ -1,14 +1,6 @@
 import { expect, test } from '@playwright/test'
 
-test('cycles the three themes, remembers independent colors and plays preview audio',async({page})=>{
-  await page.addInitScript(()=>{
-    window.previewSounds=[]
-    const start=AudioBufferSourceNode.prototype.start
-    AudioBufferSourceNode.prototype.start=function(...args) {
-      window.previewSounds.push(this.buffer.duration)
-      return start.apply(this,args)
-    }
-  })
+test('cycles the three themes and remembers their independent colors',async({page})=>{
   await page.goto('/')
   const theme=page.locator('.theme-button')
   await expect(theme).toContainText('داكن')
@@ -32,12 +24,7 @@ test('cycles the three themes, remembers independent colors and plays preview au
   await page.getByRole('slider',{name:'درجة اللون البني'}).fill('85')
   expect(await style('--bg')).not.toBe(brown)
 
-  for (const [i,percent] of [100,50,0].entries()) {
-    await page.getByRole('button',{name:new RegExp('جرّب صوت '+percent+'٪')}).click()
-    await expect.poll(()=>page.evaluate(()=>window.previewSounds.length)).toBe(i+1)
-  }
-  expect(await page.evaluate(()=>new Set(window.previewSounds).size)).toBe(3)
-  await expect(page.getByText('تُحفظ بياناتك على هذا الجهاز.')).toBeVisible()
+  await expect(page.getByText('جارٍ حفظ البيانات…',{exact:true})).toHaveCount(0)
   await page.reload()
   await expect(theme).toContainText('بني')
   expect(await style('--bg')).not.toBe(brown)

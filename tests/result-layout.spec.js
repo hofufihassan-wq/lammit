@@ -52,7 +52,7 @@ test('quiz progress and review layout stay usable on desktop, tablet and phone',
   }
   await page.emulateMedia({reducedMotion:'reduce'})
   await expect(page.locator('.confetti')).toBeHidden()
-  await expect(page.getByText('تُحفظ بياناتك على هذا الجهاز.')).toBeVisible()
+  await expect(page.getByText('جارٍ حفظ البيانات…',{exact:true})).toHaveCount(0)
   await page.reload()
   await nav('سجل الاختبارات').click()
   await page.getByRole('button',{name:/لطيفة · مكتبة المراجعة/}).click()

@@ -2,15 +2,21 @@
 import { computed, ref } from 'vue'
 import {
   ChartNoAxesCombined, Check, ChevronLeft, Cloud, Coffee, DatabaseBackup, LayoutGrid,
-  List, Monitor, Moon, Palette, Play, Settings2, SlidersHorizontal, Sun, Volume2
+  List, Mic, Monitor, Moon, Palette, Play, RotateCcw, Settings2, SlidersHorizontal, Sun, Volume2, VolumeX
 } from '@lucide/vue'
+import audioSources from './assets/audio/effects/SOURCES.md?url&no-inline'
 import QuizOptions from './QuizOptions.vue'
 import SettingSwitch from './SettingSwitch.vue'
 import { preferences } from './model'
 import { palette } from './appearance'
 
-const props = defineProps({ settings:{type:Object,required:true} })
-const emit = defineEmits(['preview'])
+const props = defineProps({
+  settings:{type:Object,required:true},
+  audioStatus:{type:String,default:''},
+  voiceAvailability:Object,
+  effectAvailability:Object
+})
+const emit = defineEmits(['preview','reset-audio'])
 const sections = {
   appearance:{title:'المظهر',icon:Palette},
   quiz:{title:'الاختبار',icon:SlidersHorizontal},
@@ -29,12 +35,26 @@ const soundOptions = [
   { key:'click', label:'صوت الأزرار' },
   { key:'transition', label:'صوت الانتقال' },
   { key:'finish', label:'صوت انتهاء الاختبار' },
-  { key:'scoreSound', label:'ردّ فعل عند النتيجة' }
+  { key:'scoreSound', label:'مؤثرات النتيجة' }
 ]
-const samples = [
-  { score:100, reaction:'تصفيق' },
-  { score:50, reaction:'همّ' },
-  { score:0, reaction:'أوه' }
+const voices = [
+  { id:'male', label:'صوت رجل' },
+  { id:'female', label:'صوت امرأة' }
+]
+const effectGroups = [
+  { label:'أصوات التفاعل', items:[
+    { id:'click', label:'ضغط زر' },
+    { id:'transition', label:'انتقال' },
+    { id:'finish', label:'انتهاء الاختبار' }
+  ] },
+  { label:'مؤثرات النتيجة', items:[
+    { id:'applause', label:'تصفيق' },
+    { id:'lightApplause', label:'تصفيق خفيف' },
+    { id:'success', label:'نجاح' },
+    { id:'surprise', label:'مفاجأة' },
+    { id:'encourage', label:'تشجيع' },
+    { id:'calm', label:'هدوء' }
+  ] }
 ]
 const resultsOptions = [
   { key:'explanations',label:'عرض شرح الإجابات' },
@@ -50,6 +70,8 @@ const layoutOptions = [
 const selectedSection = ref('appearance')
 const content = ref(null)
 const coffeePreview = computed(() => palette('coffee', props.settings))
+const voiceAvailable = id => props.voiceAvailability?.[id] !== false
+const effectAvailable = id => props.effectAvailability?.[id] !== false
 function themePreview(id) {
   if (id==='dark') return { '--swatch-accent':props.settings.darkAccent }
   if (id==='light') return { '--swatch-accent':props.settings.lightAccent }
@@ -130,26 +152,60 @@ const clickSection = key => {
         </section>
 
         <section class="settings-panel panel" aria-labelledby="settings-heading-audio">
-          <header class="settings-panel-header">
+          <header class="settings-panel-header settings-audio-header">
             <span class="settings-section-symbol"><Volume2 :size="20" aria-hidden="true"/></span>
-            <div><h2 id="settings-heading-audio" tabindex="-1">إعدادات الصوت</h2><p class="muted">اضبط أصوات التفاعل وردّ الفعل بعد التسليم.</p></div>
+            <div><h2 id="settings-heading-audio" tabindex="-1">إعدادات الصوت</h2><p class="muted">اضبط الصوت البشري والمؤثرات كلًا على حدة.</p></div>
+            <button class="text-button settings-reset-audio" type="button" @click="emit('reset-audio')"><RotateCcw :size="16" aria-hidden="true"/> استعادة إعدادات الصوت</button>
           </header>
           <SettingSwitch v-model="settings.sound" class="settings-audio-master" label="تشغيل الصوت"/>
-          <div class="settings-switch-grid">
-            <SettingSwitch v-for="option in soundOptions" :key="option.key" v-model="settings[option.key]"
-              :label="option.label" :disabled="!settings.sound"/>
+          <p v-if="!settings.sound" class="settings-audio-note muted"><VolumeX :size="17" aria-hidden="true"/> شغّل الصوت لتسمع المعاينات والأصوات في الاختبار.</p>
+          <a class="audio-source-link" :href="audioSources" target="_blank" rel="noopener noreferrer">مصادر المؤثرات وتراخيصها</a>
+          <p v-if="audioStatus" role="status" class="settings-audio-note muted">{{ audioStatus }}</p>
+          <div class="settings-audio-group">
+            <h3><Mic :size="17" aria-hidden="true"/> الصوت البشري</h3>
+            <SettingSwitch v-model="settings.voiceEnabled" label="تشغيل الصوت البشري"/>
+            <div class="settings-voice-grid">
+              <div v-for="voice in voices" :key="voice.id" class="settings-voice-tile" :class="{ selected:settings.voice===voice.id }">
+                <div>
+                  <label class="settings-voice-choice">
+                    <input v-model="settings.voice" type="radio" name="narration-voice" :value="voice.id">
+                    <span>{{ voice.label }}</span>
+                  </label>
+                  <small v-if="!voiceAvailable(voice.id)" class="muted">غير متاح على هذا الجهاز</small>
+                </div>
+                <button type="button" class="settings-preview-voice" :disabled="!settings.sound || !settings.voiceVolume || !voiceAvailable(voice.id)"
+                  :aria-label="'جرّب '+voice.label" @click="emit('preview',{kind:'voice',voice:voice.id})">
+                  <Play :size="15" aria-hidden="true"/> جرّب
+                </button>
+              </div>
+            </div>
+            <label class="settings-range">
+              <span>مستوى الصوت البشري <span class="settings-range-value" aria-hidden="true">{{ settings.voiceVolume }}٪</span></span>
+              <input v-model.number="settings.voiceVolume" type="range" min="0" max="100"
+                :aria-valuetext="settings.voiceVolume+'٪'" aria-label="مستوى الصوت البشري">
+            </label>
           </div>
-          <label class="settings-range settings-volume">
-            <span>مستوى الصوت <span class="settings-range-value" aria-hidden="true">{{ settings.volume }}٪</span></span>
-            <input v-model.number="settings.volume" type="range" min="0" max="100" :aria-valuetext="settings.volume+'٪'" aria-label="مستوى الصوت">
-          </label>
-          <div class="settings-samples">
-            <h3>جرّب أصوات النتيجة</h3>
-            <div class="settings-sample-grid">
-              <button v-for="sample in samples" :key="sample.score" type="button" :disabled="!settings.volume"
-                :aria-label="'جرّب صوت '+sample.score+'٪ — '+sample.reaction" @click="emit('preview',sample.score)">
-                <Play :size="15" aria-hidden="true"/><span>{{ sample.score }}٪</span><small>{{ sample.reaction }}</small>
-              </button>
+          <div class="settings-audio-group">
+            <h3><Volume2 :size="17" aria-hidden="true"/> المؤثرات الصوتية</h3>
+            <div class="settings-switch-grid">
+              <SettingSwitch v-for="option in soundOptions" :key="option.key" v-model="settings[option.key]" :label="option.label"/>
+            </div>
+            <label class="settings-range">
+              <span>مستوى المؤثرات الصوتية <span class="settings-range-value" aria-hidden="true">{{ settings.effectsVolume }}٪</span></span>
+              <input v-model.number="settings.effectsVolume" type="range" min="0" max="100"
+                :aria-valuetext="settings.effectsVolume+'٪'" aria-label="مستوى المؤثرات الصوتية">
+            </label>
+            <div v-for="group in effectGroups" :key="group.label" class="settings-samples">
+              <h4>جرّب {{ group.label }}</h4>
+              <div class="settings-sample-grid">
+                <button v-for="effect in group.items" :key="effect.id" type="button"
+                  :disabled="!settings.sound || !settings.effectsVolume || !effectAvailable(effect.id)"
+                  :aria-label="'جرّب '+effect.label" :aria-description="effectAvailable(effect.id) ? undefined : 'غير متاح'"
+                  @click="emit('preview',{kind:'effect',effect:effect.id})">
+                  <Play :size="15" aria-hidden="true"/> {{ effect.label }}
+                  <small v-if="!effectAvailable(effect.id)" class="muted" aria-hidden="true">غير متاح</small>
+                </button>
+              </div>
             </div>
           </div>
         </section>
@@ -236,7 +292,7 @@ const clickSection = key => {
 .settings-theme-mini i:last-child {width:58%;opacity:.52}
 .settings-theme-name {display:flex;align-items:center;justify-content:space-between;gap:.2rem;padding-inline:.14rem;font-size:.87rem;min-height:1.18rem}
 .settings-color-grid,.settings-range-grid,.settings-switch-grid,.settings-layout-options {display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:.5rem}
-.settings-color,.settings-range,.settings-audio-master,.settings-samples,.settings-review-layout {
+.settings-color,.settings-range,.settings-audio-master,.settings-audio-group,.settings-review-layout {
   padding:.65rem .75rem;background:var(--field);border:1px solid var(--border);border-radius:12px;min-width:0;
 }
 .settings-color {display:flex;align-items:center;justify-content:space-between;gap:.38rem;min-height:3.6rem}
@@ -247,12 +303,29 @@ const clickSection = key => {
 .settings-range > span {display:flex;justify-content:space-between;align-items:baseline;gap:.4rem;font-size:.9rem}
 .settings-range-value {color:var(--accent-text);font-variant-numeric:tabular-nums}
 .settings-range input[type=range] {max-width:none;padding:0;margin:0;height:1.4rem;background:transparent;border:0}
-.settings-volume {max-width:28rem}
+.settings-audio-header {flex-wrap:wrap}
+.settings-reset-audio {margin-inline-start:auto}
+.settings-audio-note {display:flex;align-items:center;gap:.5rem;font-size:.86rem}
+.settings-audio-note svg {flex:none}
+.settings-audio-group {display:grid;gap:.7rem;padding:.8rem}
+.settings-audio-group h3 {display:flex;align-items:center;gap:.42rem;color:var(--accent-text);font-size:1rem}
+.settings-voice-grid {display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:.5rem}
+.settings-voice-tile {
+  display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:.3rem;
+  padding:.55rem;border:1px solid var(--border);border-radius:10px;background:var(--card);
+}
+.settings-voice-tile.selected {border-color:color-mix(in srgb,var(--accent) 60%,var(--border));background:color-mix(in srgb,var(--accent) 9%,var(--card))}
+.settings-voice-tile small {display:block;margin-inline-start:1.55rem}
+.settings-voice-choice {display:flex;align-items:center;gap:.35rem;font-size:.9rem;cursor:pointer}
+.settings-voice-choice input {margin:0}
+.settings-preview-voice {padding:.42rem .56rem;min-height:36px;font-size:.85rem}
+.settings-audio-group .settings-range {background:var(--card)}
 .settings-samples,.settings-review-layout {display:grid;gap:.55rem}
-.settings-samples h3,.settings-review-layout h3 {font-size:.94rem}
+.settings-samples {padding-top:.55rem;border-top:1px solid var(--border)}
+.settings-samples h4,.settings-review-layout h3 {font-size:.91rem;margin:0}
 .settings-sample-grid {display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:.45rem}
-.settings-sample-grid button {gap:.32rem;padding-inline:.4rem}
-.settings-sample-grid small {color:var(--muted);font-size:.77rem}
+.settings-sample-grid button {gap:.32rem;padding-inline:.4rem;background:var(--card);flex-wrap:wrap}
+.settings-sample-grid small {flex-basis:100%;font-size:.74rem}
 .settings-layout-options button {padding-inline:.4rem}
 @media(max-width:850px) {
   .settings-layout {grid-template-columns:minmax(0,1fr);gap:.75rem}
@@ -268,6 +341,8 @@ const clickSection = key => {
   .settings-panel {padding:.8rem}
   .settings-theme-grid {grid-template-columns:repeat(2,minmax(0,1fr))}
   .settings-color-grid,.settings-range-grid,.settings-switch-grid {grid-template-columns:1fr}
-  .settings-sample-grid button {flex-wrap:wrap}
+  .settings-sample-grid {grid-template-columns:repeat(2,minmax(0,1fr))}
+  .settings-reset-audio {margin-inline-start:0}
 }
+.audio-source-link {color:var(--accent-text);font-size:.88rem;justify-self:start}
 </style>

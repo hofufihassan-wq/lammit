@@ -1,59 +1,66 @@
-import applause from './assets/audio/applause.mp3'
-import hmm from './assets/audio/hmm.mp3'
-import oh from './assets/audio/oh.mp3'
+import { feedback } from './audio-policy.js'
+import { createAudioPlayer } from './audio-player.js'
 
-const sounds={100:applause,50:hmm,0:oh}
-const buffers=new Map()
-let context
+const effects=import.meta.glob('./assets/audio/effects/*.mp3',{eager:true,query:'?url',import:'default'})
+const voices=import.meta.glob('./assets/audio/voices/*/*.mp3',{eager:true,query:'?url',import:'default'})
+const effectFilenames={click:'button',lightApplause:'light-applause',encourage:'encouragement'}
+const effectUrl=effect=>effects[`./assets/audio/effects/${effectFilenames[effect] || effect}.mp3`]
+const voiceUrl=(voice,tier)=>voices[`./assets/audio/voices/${voice}/${tier}.mp3`]
+const effectTrack=effect=>({kind:'effect',url:effectUrl(effect)})
+const voiceTrack=(voice,tier)=>({kind:'voice',url:voiceUrl(voice,tier)})
 
-function audioContext() {
-  const Audio=window.AudioContext || window.webkitAudioContext
-  if (!Audio) return null
-  context ||= new Audio()
-  if (context.state==='suspended') void context.resume().catch(()=>{})
-  return context
-}
-function load(audio,score) {
-  if (!buffers.has(score)) {
-    buffers.set(score,fetch(sounds[score]).then(response=>{
-      if (!response.ok) throw new Error('Audio unavailable')
-      return response.arrayBuffer()
-    }).then(bytes=>audio.decodeAudioData(bytes)).catch(()=>{
-      buffers.delete(score)
-      return null
-    }))
+export const voiceAvailability=Object.fromEntries(['male','female'].map(voice=>[
+  voice,Object.keys(feedback).every(tier=>Boolean(voiceUrl(voice,tier)))
+]))
+export const effectAvailability=Object.fromEntries(
+  ['click','transition','finish','applause','lightApplause','success','surprise','encourage','calm']
+    .map(effect=>[effect,Boolean(effectUrl(effect))])
+)
+
+export function makeAudioFeedback(onError) {
+  const player=createAudioPlayer({onError})
+  let settings
+  let warmedVoice
+  function configure(next) {
+    settings=next
+    player.configure(next)
+    if (!next.sound) warmedVoice=undefined
   }
-  return buffers.get(score)
-}
-export function prepareScoreAudio() {
-  const audio=audioContext()
-  if (audio) for (const score of [100,50,0]) void load(audio,score)
-}
-export async function playScoreAudio(score,volume) {
-  if (!(score in sounds) || !volume) return
-  const audio=audioContext()
-  if (!audio) return
-  const buffer=await load(audio,score)
-  if (!buffer || audio.state!=='running') return
-  const source=audio.createBufferSource()
-  const gain=audio.createGain()
-  source.buffer=buffer
-  gain.gain.value=volume/100
-  source.connect(gain)
-  gain.connect(audio.destination)
-  source.start()
-}
-export function playTone(key,volume) {
-  if (!volume) return
-  const audio=audioContext()
-  if (!audio) return
-  const tone=audio.createOscillator(), gain=audio.createGain()
-  const time=audio.currentTime
-  tone.frequency.value={click:480,transition:550,finish:660}[key]
-  gain.gain.setValueAtTime(Math.max(volume/1000,0.001),time)
-  gain.gain.exponentialRampToValueAtTime(0.001,time+0.1)
-  tone.connect(gain)
-  gain.connect(audio.destination)
-  tone.start()
-  tone.stop(time+0.11)
+  function unlock() {
+    if (!settings?.sound) return
+    void player.unlock().then(ready=>{
+      if (!ready || !settings?.sound || warmedVoice===settings.voice) return
+      warmedVoice=settings.voice
+      void player.preload([
+        effectUrl('click'),effectUrl('transition'),effectUrl('finish'),
+        ...Object.values(effects),
+        ...Object.keys(feedback).map(tier=>voiceUrl(settings.voice,tier))
+      ])
+    })
+  }
+  function ui(key) {
+    if (!settings?.sound || !settings[key]) return
+    void player.play(key,[effectTrack(key)])
+  }
+  function preview({kind,effect,voice}) {
+    if (!settings?.sound) return
+    const track=kind==='voice'?voiceTrack(voice,'excellent'):effectTrack(effect)
+    if (!track.url) {
+      onError('المقطع المطلوب غير متوفر في هذه النسخة.')
+      return
+    }
+    unlock()
+    void player.play('preview',[track])
+  }
+  function result(tier,{finish=false}={}) {
+    if (!settings?.sound) return
+    const entry=settings.scoreSound?feedback[tier]:null
+    const tracks=finish && settings.finish?[{...effectTrack('finish'),option:'finish'}]:[]
+    if (entry) {
+      tracks.push(...entry.effects.map(effectTrack))
+      if (settings.voiceEnabled) tracks.push(voiceTrack(settings.voice,tier))
+    }
+    void player.play(entry?'result':'finish',tracks)
+  }
+  return {configure,unlock,ui,preview,result,stop:player.stop}
 }

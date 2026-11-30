@@ -1,6 +1,7 @@
 <script setup>
 import { computed, ref, watch } from 'vue'
 import { ArrowLeft, CheckCircle2, CircleX, ClipboardList, Clock3, Grid3X3, List, Printer, RotateCcw, Trophy } from '@lucide/vue'
+import { feedback, feedbackTier } from './audio-policy'
 import { correctAnswer, date, displayAnswer, duration, statuses, summary } from './model'
 
 const props = defineProps({result:Object,settings:Object})
@@ -46,7 +47,7 @@ const print = () => window.print()
           <p class="muted">{{date(result.ended)}}</p>
         </div>
         <p class="result-message">
-          {{totals.pending ? 'توجد إجابات تنتظر التصحيح اليدوي.' : perfect ? 'أحسنت! حققت الدرجة الكاملة.' : totals.percent>=80 ? 'أداء رائع! واصل التقدّم.' : 'كل مراجعة فرصة لتثبيت ما تعلّمته.'}}
+          {{totals.pending ? 'توجد إجابات تنتظر التصحيح اليدوي.' : feedback[feedbackTier(totals)]?.phrase || 'كل مراجعة فرصة لتثبيت ما تعلّمته.'}}
         </p>
       </div>
       <div class="result-score">

@@ -1,3 +1,4 @@
+import { audioDefaults } from './audio-policy.js'
 import { defaultCoffee, defaultDark, defaultLight } from './appearance.js'
 
 export const id = () => crypto.randomUUID()
@@ -12,7 +13,7 @@ export const flags = {
 export const preferences = {
   theme:'dark', darkAccent:defaultDark, lightAccent:defaultLight, coffeeShade:defaultCoffee, font:100, motion:true, effects:true, shuffle:false, shuffleOptions:false,
   back:true, skip:true, edit:true, mark:true, map:true, progress:true, count:true, clock:true,
-  autosave:true, confirm:true, sound:false, click:false, transition:true, finish:true, scoreSound:true, volume:35,
+  autosave:true, confirm:true, ...audioDefaults,
   explanations:true, charts:true, duration:true, celebrate:true, review:true, reviewLayout:'list'
 }
 export const choice = (text = '') => ({ id:id(), text, image:'' })

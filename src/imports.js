@@ -1,3 +1,4 @@
+import { validFolder } from './library-folders.js'
 import { choice, id, normalize, question, valid } from './model.js'
 export const columns = ['type','question','options','answer','points','explanation','manual']
 export const template = [
@@ -76,6 +77,8 @@ export function importLibrary(raw) {
   const questions = raw.questions.map(row => {
     const item = previewQuestions([row],[])[0]
     if (item.state !== 'valid') throw new Error('تحتوي المكتبة على سؤال غير صالح.')
+    const folder=validFolder(row.folder)
+    if (folder) item.q.folder=folder
     return item.q
   })
   return {id:id(),name:raw.name.trim(),description:String(raw.description ?? ''), color:/^#[0-9a-f]{6}$/i.test(raw.color) ? raw.color : '#8b7cf6',

@@ -205,3 +205,14 @@ progress::-webkit-progress-value {background:var(--accent);transition:width .25s
 .brand-icon {background:linear-gradient(145deg,color-mix(in srgb,var(--accent) 77%,white),var(--accent));color:var(--primary-ink);box-shadow:0 4px 16px color-mix(in srgb,var(--accent) 32%,transparent)}
 .library-cover {position:relative}
 .library-cover-logo {position:absolute;inset:auto .7rem .65rem auto}
+.page-stage {min-width:0}
+.page-content-enter-active,.folder-content-enter-active {transition:opacity .22s ease,transform .24s cubic-bezier(.22,.61,.36,1)}
+.page-content-leave-active,.folder-content-leave-active {transition:opacity .12s ease,transform .12s ease;pointer-events:none}
+.page-content-enter-from {opacity:0;transform:translateY(8px)}
+.page-content-leave-to {opacity:0;transform:translateY(-4px)}
+.folder-content-enter-from {opacity:0;transform:translateX(-9px)}
+.folder-content-leave-to {opacity:0;transform:translateX(5px)}
+.folder-path {justify-content:flex-start;gap:.35rem;margin-bottom:.3rem}
+.folder-path button {flex:none;min-height:36px;padding-inline:.38rem}
+.folder-path button + button::before {content:'‹';color:var(--muted);margin-inline-end:.2rem}
+.footer-credit {margin-inline-start:auto;font-weight:700}
