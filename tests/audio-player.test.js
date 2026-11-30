@@ -27,7 +27,7 @@ test('audio settings migrate the shared volume, clamp new levels, and retain swi
     ...audioDefaults,voiceVolume:60,effectsVolume:60,click:true,sound:true
   })
   assert.deepEqual(audioSettings({volume:60,voice:'female',voiceVolume:10,effectsVolume:-3}),{
-    ...audioDefaults,voice:'female',voiceVolume:10,effectsVolume:0
+    ...audioDefaults,voiceVolume:10,effectsVolume:0
   })
 })
 

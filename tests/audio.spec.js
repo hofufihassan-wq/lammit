@@ -5,36 +5,28 @@ async function settings(page) {
   return page.getByRole('region',{name:'إعدادات الصوت'})
 }
 
-test('audio profiles and separate levels persist and can be reset', async ({page}) => {
+test('audio levels and switches persist and can be reset', async ({page}) => {
   await page.goto('/')
   const panel = await settings(page)
   const master = panel.getByRole('checkbox',{name:'تشغيل الصوت',exact:true})
   const narration = panel.getByRole('checkbox',{name:'تشغيل الصوت البشري',exact:true})
-  const female = panel.getByRole('radio',{name:'صوت امرأة',exact:true})
   const voiceLevel = panel.getByRole('slider',{name:'مستوى الصوت البشري'})
   const effectLevel = panel.getByRole('slider',{name:'مستوى المؤثرات الصوتية'})
   const applause = panel.getByRole('button',{name:'جرّب تصفيق',exact:true})
   await expect(master).not.toBeChecked()
   await expect(applause).toBeDisabled()
-  const defaults = {voice:await voiceLevel.inputValue(),effect:await effectLevel.inputValue(),female:await female.isChecked(),narration:await narration.isChecked()}
+  const defaults = {voice:await voiceLevel.inputValue(),effect:await effectLevel.inputValue(),narration:await narration.isChecked()}
 
   await master.check()
   await narration.setChecked(!defaults.narration)
-  await female.setChecked(true)
   await voiceLevel.fill('73')
   await effectLevel.fill('0')
   await expect(applause).toBeDisabled()
   await effectLevel.fill('26')
   await expect(applause).toBeEnabled()
   await expect(voiceLevel).toHaveValue('73')
-  for (const name of ['صوت رجل','صوت امرأة']) {
-    const profile = panel.locator('.settings-voice-tile').filter({has:page.getByRole('radio',{name,exact:true})})
-    if (await profile.getByText('يتطلب صوتًا عربيًا على الجهاز').count()) {
-      await expect(profile.getByRole('button',{name:'جرّب '+name})).toBeDisabled()
-    } else {
-      await expect(profile.getByRole('button',{name:'جرّب '+name})).toBeEnabled()
-    }
-  }
+  await expect(panel.getByRole('radio',{name:'صوت امرأة'})).toHaveCount(0)
+  await expect(panel.getByRole('button',{name:'جرّب صوت الرجل'})).toBeEnabled()
 
   for (const width of [390,820,1280]) {
     await page.setViewportSize({width,height:900})
@@ -48,14 +40,12 @@ test('audio profiles and separate levels persist and can be reset', async ({page
   await settings(page)
   await expect(master).toBeChecked()
   await expect(narration).toBeChecked({checked:!defaults.narration})
-  await expect(female).toBeChecked()
   await expect(voiceLevel).toHaveValue('73')
   await expect(effectLevel).toHaveValue('26')
 
   await panel.getByRole('button',{name:'استعادة إعدادات الصوت'}).click()
   await expect(master).not.toBeChecked()
   await expect(narration).toBeChecked({checked:defaults.narration})
-  await expect(female).toBeChecked({checked:defaults.female})
   await expect(voiceLevel).toHaveValue(defaults.voice)
   await expect(effectLevel).toHaveValue(defaults.effect)
 })
@@ -189,10 +179,13 @@ test('pre-recorded Arabic previews play offline without browser speech voices',a
   await page.reload()
   const panel=await settings(page)
   await panel.getByRole('checkbox',{name:'تشغيل الصوت',exact:true}).check()
-  await panel.getByRole('button',{name:'جرّب صوت رجل',exact:true}).click()
+  await panel.getByRole('button',{name:'جرّب صوت الرجل',exact:true}).click()
   await expect.poll(()=>page.evaluate(()=>window.voicePreviews.length)).toBe(1)
-  await panel.getByRole('button',{name:'جرّب صوت امرأة',exact:true}).click()
-  await expect.poll(()=>page.evaluate(()=>window.voicePreviews.length)).toBe(2)
+  const effects=['ضغط زر','انتقال','انتهاء الاختبار','تصفيق','تصفيق خفيف','نجاح','مفاجأة']
+  for (const [index,effect] of effects.entries()) {
+    await panel.getByRole('button',{name:'جرّب '+effect,exact:true}).click()
+    await expect.poll(()=>page.evaluate(()=>window.voicePreviews.length)).toBe(index+2)
+  }
   const clips=await page.evaluate(()=>window.voicePreviews)
-  expect(clips.every(duration=>duration>.6)).toBeTruthy()
+  expect(clips[0]>.6 && clips.every(duration=>duration>0)).toBeTruthy()
 })

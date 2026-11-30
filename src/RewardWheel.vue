@@ -3,16 +3,19 @@ import { computed, onBeforeUnmount, ref, watch } from 'vue'
 import { Gift, RotateCw } from '@lucide/vue'
 import { arabicNumber } from './library-folders'
 
-const props = defineProps({config:Object,winner:Number,animate:Boolean,saving:Boolean})
+const props = defineProps({config:Array,winner:Number,animate:Boolean,saving:Boolean})
 const emit = defineEmits(['spin'])
 const disc = ref(null)
 const spinning = ref(false)
 let animation
 
-const prizes = computed(() => [
-  {name:props.config.first || 'المكافأة الأولى',middle:90},
-  {name:props.config.second || 'المكافأة الثانية',middle:270}
-])
+const prizes = computed(() => props.config.map((prize,index,all)=>({
+  name:prize.name.trim() || ['المكافأة الأولى','المكافأة الثانية'][index] || 'المكافأة '+arabicNumber.format(index+1),
+  middle:(index+.5)*360/all.length
+})))
+const colors=['var(--control-accent)','var(--good)','var(--warn)','var(--bad)']
+const gradient=computed(()=>`conic-gradient(${prizes.value.map((_,index,all)=>
+  `${colors[index%colors.length]} ${index*100/all.length}% ${(index+1)*100/all.length}%`).join(',')})`)
 const winningPrize = computed(() => prizes.value[props.winner])
 const angle = computed(() => winningPrize.value ? 360-winningPrize.value.middle : 0)
 const revealed = computed(() => winningPrize.value && !spinning.value)
@@ -41,9 +44,9 @@ onBeforeUnmount(() => animation?.cancel())
     </header>
     <div class="reward-wheel-layout">
       <div class="reward-wheel-stage" aria-hidden="true">
-        <div ref="disc" class="reward-wheel-disc" :style="{'--stop':angle+'deg'}">
+        <div ref="disc" class="reward-wheel-disc" :style="{'--stop':angle+'deg',background:gradient}">
           <template v-for="(prize,index) in prizes" :key="index">
-            <span class="reward-wheel-number" :style="{'--middle':prize.middle+'deg'}">{{arabicNumber.format(index+1)}}</span>
+            <span v-if="prizes.length<=12" class="reward-wheel-number" :style="{'--middle':prize.middle+'deg'}">{{arabicNumber.format(index+1)}}</span>
           </template>
         </div>
         <span class="reward-wheel-pointer"></span>
@@ -51,7 +54,7 @@ onBeforeUnmount(() => animation?.cancel())
       </div>
       <div class="reward-wheel-controls">
         <ul class="reward-wheel-prizes" aria-label="المكافآت">
-          <li v-for="(prize,index) in prizes" :key="index" class="reward-wheel-prize" :class="{won:revealed && winner===index}">
+          <li v-for="(prize,index) in prizes" :key="index" class="reward-wheel-prize" :style="{'--prize-color':colors[index%colors.length]}" :class="{won:revealed && winner===index}">
             <span class="reward-wheel-key" aria-hidden="true">{{arabicNumber.format(index+1)}}</span>
             <span dir="auto">{{prize.name}}</span>
           </li>
@@ -75,7 +78,6 @@ onBeforeUnmount(() => animation?.cancel())
 .reward-wheel-stage {position:relative;inline-size:min(100%,12.5rem);aspect-ratio:1;margin:.35rem auto 0;direction:ltr}
 .reward-wheel-disc {
   position:absolute;inset:0;border-radius:50%;border:.38rem solid var(--field);
-  background:conic-gradient(var(--wheel-first) 0 50%,var(--wheel-second) 50% 100%);
   box-shadow:0 0 0 1px var(--border),0 .5rem 1.2rem #0003;
   transform:rotate(var(--stop));
 }
@@ -98,8 +100,7 @@ onBeforeUnmount(() => animation?.cancel())
   display:grid;grid-template-columns:auto minmax(0,1fr);align-items:center;gap:.48rem;padding:.55rem .7rem;
   border:1px solid var(--border);border-radius:11px;background:var(--field);font-weight:700;overflow-wrap:anywhere;
 }
-.reward-wheel-key {width:1.65rem;height:1.65rem;border:2px solid var(--wheel-first);font-size:.9rem}
-.reward-wheel-prize:nth-child(2) .reward-wheel-key {border-color:var(--wheel-second)}
+.reward-wheel-key {width:1.65rem;height:1.65rem;border:2px solid var(--prize-color);font-size:.9rem}
 .reward-wheel-prize.won {border-color:var(--good);background:color-mix(in srgb,var(--good) 10%,var(--field))}
 .reward-wheel-spin {justify-self:start}
 .reward-wheel-status {color:var(--accent-text);font-weight:800}

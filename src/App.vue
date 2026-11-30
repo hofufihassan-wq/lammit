@@ -26,21 +26,19 @@ import { answered, copy, correctAnswer, createRun, date, duration, grade, id, la
 import { csv, importLibrary, safeImage } from './imports'
 import { download, imageFile, load, save } from './storage'
 import { isHexColor, nextTheme, palette, themeLabels } from './appearance'
-import { effectAvailability, makeAudioFeedback } from './audio-feedback'
+import { effectAvailability, makeAudioFeedback, narrationAvailable } from './audio-feedback'
 import { audioDefaults, audioSettings, feedbackTier } from './audio-policy'
-import { cleanWheelChance, resultWheel, rewardWheel, wheelWinner } from './reward-wheel'
+import { cleanWheelChance, drawWheelPrize, resultWheel, wheelOptions } from './reward-wheel'
 import { freshLibraries, mergeParticipants, snapshot, starterVersion } from './workspace-data'
 
 const state = reactive({ starterVersion, libraries:[], results:[], participants:[], settings:{...preferences}, active:null })
 const page = ref('home'), libId = ref(''), resultId = ref('')
 const modal = ref(''), dialog = ref(null), modalError = ref(''), ready = ref(false), notice = ref(''), storageError = ref('')
 const saving = ref(false), audioError = ref('')
-const voiceAvailability=ref({male:false,female:false,device:false})
-const audio = makeAudioFeedback(message=>{audioError.value=message},available=>{voiceAvailability.value=available})
-const audioStatus = computed(() => audioError.value || (voiceAvailability.value.bundled
-  ? 'مقاطع التعليق العربي المرفقة تعمل دون اتصال.'
-  : voiceAvailability.value.device ? 'يمكنك اختيار صوت عربي مثبّت على جهازك.'
-    : 'يمكنك تفعيل التعليق بتثبيت صوت عربي من إعدادات الجهاز إذا كان المتصفح يدعمه.'))
+const audio = makeAudioFeedback(message=>{audioError.value=message})
+const audioStatus = computed(() => audioError.value || (narrationAvailable
+  ? 'التعليق العربي متاح دون اتصال.'
+  : 'تعذّر تحميل بعض مقاطع التعليق العربي.'))
 const editor = ref(null), editorKey = ref(0), libraryForm = ref(null), moveTo = ref('')
 const mathOperation = ref(''), mathNumber = ref(0)
 const selected = ref([]), drag = ref(''), questionSearch = ref(''), questionType = ref('')
@@ -333,7 +331,7 @@ function captureReward(graded) {
   graded.reward=state.settings.reward
   graded.rewardText=state.settings.rewardText
   if (graded.reward==='wheel') {
-    graded.wheel=rewardWheel(state.settings.rewardText,state.settings.wheelSecond,state.settings.wheelChance)
+    graded.wheel=resultWheel({},state.settings)
   } else delete graded.wheel
 }
 async function spinReward(key) {
@@ -347,7 +345,7 @@ async function spinReward(key) {
   const previousWheel=graded.wheel
   graded.reward='wheel'
   graded.wheel=resultWheel(graded,state.settings)
-  graded.wheelWinner=wheelWinner(graded.wheel.chance)
+  graded.wheelWinner=drawWheelPrize(graded.wheel)
   // Let the queued snapshot capture the prize before displaying it.
   await Promise.resolve()
   if (!await writing) {
@@ -408,8 +406,8 @@ async function selectBackup(event) {
       const expired=Object.fromEntries(questions.filter(q=>run.expired?.[q.id]===true).map(q=>[q.id,true]))
       const reward=['confetti','wheel','stars','none'].includes(run.reward)?run.reward:undefined
       const rewardText=typeof run.rewardText==='string'?run.rewardText.slice(0,120):undefined
-      const wheel=completed && run.wheel && reward==='wheel' ? rewardWheel(run.wheel.first,run.wheel.second,run.wheel.chance) : undefined
-      const wheelWinner=wheel && (run.wheelWinner===0 && wheel.chance>0 || run.wheelWinner===1 && wheel.chance<100) ? run.wheelWinner : undefined
+      const wheel=completed && run.wheel && reward==='wheel' ? wheelOptions(run.wheel) : undefined
+      const wheelWinner=Number.isInteger(run.wheelWinner) && wheel?.[run.wheelWinner]?.chance>0 ? run.wheelWinner : undefined
       return {...run,questions,answers,reward,rewardText,wheel,wheelWinner,avatar:safeImage(run.avatar),options:cleanSettings(run.options),
         seconds,questionTime,expired,questionDeadline:seconds && Number.isFinite(run.questionDeadline)?Math.max(0,run.questionDeadline):0}
     }
@@ -434,6 +432,7 @@ function cleanSettings(input) {
     ? input.reward : input?.celebrate===false ? 'none' : 'confetti'
   settings.rewardText=settings.rewardText.slice(0,120)
   settings.wheelSecond=settings.wheelSecond.slice(0,120)
+  settings.wheelPrizes=Array.isArray(settings.wheelPrizes) && settings.wheelPrizes.length>=2 ? wheelOptions(settings.wheelPrizes) : null
   settings.wheelChance=cleanWheelChance(settings.wheelChance)
   Object.assign(settings,audioSettings(input))
   return settings
@@ -499,7 +498,6 @@ async function initialize() {
 }
 onMounted(async()=>{
   system.addEventListener('change',syncSystem)
-  audio.start()
   try { localStorage.removeItem('ikhtabirni-cloud-v1') } catch { /* Storage may be unavailable in private browsing. */ }
   try {
     const stored=await initialize()
@@ -649,7 +647,7 @@ onUnmounted(()=>{clearInterval(interval);clearTimeout(toastTimer);system.removeE
       </template>
 
       <SettingsView v-else-if="page==='settings'" :settings="state.settings" :audio-status="audioStatus"
-        :voice-availability="voiceAvailability" :effect-availability="effectAvailability"
+        :narration-available="narrationAvailable" :effect-availability="effectAvailability"
         @preview="previewFeedback" @reset-audio="resetAudio">
         <template #backup>
           <div class="stack">

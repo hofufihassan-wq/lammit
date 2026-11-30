@@ -5,7 +5,7 @@ import {
   List, Mic, Monitor, Moon, Palette, PartyPopper, Play, RotateCcw, Settings2, SlidersHorizontal, Star, Sun, Volume2, VolumeX
 } from '@lucide/vue'
 import audioSources from './assets/audio/effects/SOURCES.md?url&no-inline'
-import { cleanWheelChance } from './reward-wheel'
+import { cleanWheelChance, distributeOdds, resultWheel } from './reward-wheel'
 import QuizOptions from './QuizOptions.vue'
 import SettingSwitch from './SettingSwitch.vue'
 import { preferences } from './model'
@@ -14,7 +14,7 @@ import { palette } from './appearance'
 const props = defineProps({
   settings:{type:Object,required:true},
   audioStatus:{type:String,default:''},
-  voiceAvailability:Object,
+  narrationAvailable:Boolean,
   effectAvailability:Object
 })
 const emit = defineEmits(['preview','reset-audio'])
@@ -37,10 +37,6 @@ const soundOptions = [
   { key:'finish', label:'صوت انتهاء الاختبار' },
   { key:'scoreSound', label:'مؤثرات النتيجة' }
 ]
-const voices = [
-  { id:'male', label:'صوت رجل' },
-  { id:'female', label:'صوت امرأة' }
-]
 const effectGroups = [
   { label:'أصوات التفاعل', items:[
     { id:'click', label:'ضغط زر' },
@@ -52,8 +48,6 @@ const effectGroups = [
     { id:'lightApplause', label:'تصفيق خفيف' },
     { id:'success', label:'نجاح' },
     { id:'surprise', label:'مفاجأة' },
-    { id:'encourage', label:'تشجيع' },
-    { id:'calm', label:'هدوء' }
   ] }
 ]
 const resultsOptions = [
@@ -75,12 +69,21 @@ const rewards = [
 const selectedSection = ref('appearance')
 const content = ref(null)
 const coffeePreview = computed(() => palette('coffee', props.settings))
-const voiceAvailable = id => props.voiceAvailability?.[id] !== false
 const effectAvailable = id => props.effectAvailability?.[id] !== false
-const wheelPrizes = [
-  {key:'rewardText',name:'المكافأة الأولى',chance:'نسبة حظ المكافأة الأولى',example:'مثال: اختيار النشاط القادم'},
-  {key:'wheelSecond',name:'المكافأة الثانية',chance:'نسبة حظ المكافأة الثانية',example:'مثال: نجمة إضافية'}
-]
+const wheelPrizes=computed(()=>resultWheel({},props.settings))
+const prizeLabel=index=>['المكافأة الأولى','المكافأة الثانية'][index] || 'المكافأة '+(index+1)
+function editPrize(index,name) {
+  if (!wheelUnlocked.value) return
+  props.settings.wheelPrizes=wheelPrizes.value.map((prize,i)=>i===index ? {...prize,name} : prize)
+}
+function addPrize() {
+  if (!wheelUnlocked.value) return
+  props.settings.wheelPrizes=[...wheelPrizes.value,{name:'',chance:0}]
+}
+function removePrize(index) {
+  if (!wheelUnlocked.value || wheelPrizes.value.length<=2) return
+  props.settings.wheelPrizes=distributeOdds(wheelPrizes.value.filter((_,i)=>i!==index))
+}
 const wheelUnlocked=ref(false)
 const wheelPin=ref('')
 const wheelPinError=ref('')
@@ -112,7 +115,9 @@ async function unlockWheel() {
 function setWheelChance(event,index) {
   if (!wheelUnlocked.value) return
   const chance=cleanWheelChance(event.target.valueAsNumber)
-  props.settings.wheelChance=index===0 ? chance : 100-chance
+  const prizes=wheelPrizes.value
+  const others=distributeOdds(prizes.filter((_,i)=>i!==index),100-chance)
+  props.settings.wheelPrizes=prizes.map((prize,i)=>i===index ? {...prize,chance} : others[i<index ? i : i-1])
   event.target.value=chance
 }
 function themePreview(id) {
@@ -207,21 +212,10 @@ const clickSection = key => {
           <div class="settings-audio-group">
             <h3><Mic :size="17" aria-hidden="true"/> الصوت البشري</h3>
             <SettingSwitch v-model="settings.voiceEnabled" label="تشغيل الصوت البشري"/>
-            <div class="settings-voice-grid">
-              <div v-for="voice in (voiceAvailability?.device ? [...voices,{id:'device',label:'صوت الجهاز العربي'}] : voices)" :key="voice.id" class="settings-voice-tile" :class="{ selected:settings.voice===voice.id }">
-                <div>
-                  <label class="settings-voice-choice">
-                    <input v-model="settings.voice" type="radio" name="narration-voice" :value="voice.id">
-                    <span>{{ voice.label }}</span>
-                  </label>
-                  <small v-if="!voiceAvailable(voice.id)" class="muted">يتطلب صوتًا عربيًا على الجهاز</small>
-                </div>
-                <button type="button" class="settings-preview-voice" :disabled="!settings.sound || !settings.voiceVolume || !voiceAvailable(voice.id)"
-                  :aria-label="'جرّب '+voice.label" @click="emit('preview',{kind:'voice',voice:voice.id})">
-                  <Play :size="15" aria-hidden="true"/> جرّب
-                </button>
-              </div>
-            </div>
+            <button type="button" class="align-start" :disabled="!settings.sound || !settings.voiceVolume || !narrationAvailable"
+              @click="emit('preview',{kind:'voice'})">
+              <Play :size="15" aria-hidden="true"/> جرّب صوت الرجل
+            </button>
             <label class="settings-range">
               <span>مستوى الصوت البشري <span class="settings-range-value" aria-hidden="true">{{ settings.voiceVolume }}٪</span></span>
               <input v-model.number="settings.voiceVolume" type="range" min="0" max="100"
@@ -291,22 +285,24 @@ const clickSection = key => {
                 <p v-if="wheelPinError" class="error" role="alert">{{ wheelPinError }}</p>
               </form>
               <button v-else type="button" class="align-start" @click="wheelUnlocked=false">قفل النسب</button>
-              <div class="settings-wheel-prizes">
-                <div v-for="(prize,index) in wheelPrizes" :key="prize.key" class="settings-wheel-prize">
+              <div v-if="wheelUnlocked" class="settings-wheel-prizes">
+                <div v-for="(prize,index) in wheelPrizes" :key="index" class="settings-wheel-prize">
                   <label class="settings-reward-text">
-                    {{ prize.name }}
-                    <input v-model="settings[prize.key]" type="text" maxlength="120" :placeholder="prize.example">
+                    {{ prizeLabel(index) }}
+                    <input :value="prize.name" type="text" maxlength="120" @input="editPrize(index,$event.target.value)">
                   </label>
                   <label v-if="wheelUnlocked" class="settings-reward-text">
                     نسبة الحظ
                     <span class="settings-wheel-chance">
-                      <input :value="index===0 ? settings.wheelChance : 100-settings.wheelChance" type="number"
-                        min="0" max="100" step="1" inputmode="numeric" :aria-label="prize.chance" @change="setWheelChance($event,index)">
+                      <input :value="prize.chance" type="number"
+                        min="0" max="100" step="1" inputmode="numeric" :aria-label="'نسبة حظ '+prizeLabel(index)" @change="setWheelChance($event,index)">
                       <span aria-hidden="true">٪</span>
                     </span>
                   </label>
+                  <button v-if="wheelPrizes.length>2" type="button" :aria-label="'حذف '+prizeLabel(index)" @click="removePrize(index)">حذف</button>
                 </div>
               </div>
+              <button v-if="wheelUnlocked" type="button" class="align-start" @click="addPrize">إضافة مكافأة</button>
               <p v-if="wheelUnlocked" class="muted">مجموع النسب ١٠٠٪. المكافأة ذات حظ ٠٪ تستبعد من السحب.</p>
             </template>
             <label v-else-if="settings.reward!=='none'" class="settings-reward-text">
@@ -387,16 +383,6 @@ const clickSection = key => {
 .settings-audio-note svg {flex:none}
 .settings-audio-group {display:grid;gap:.7rem;padding:.8rem}
 .settings-audio-group h3 {display:flex;align-items:center;gap:.42rem;color:var(--accent-text);font-size:1rem}
-.settings-voice-grid {display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:.5rem}
-.settings-voice-tile {
-  display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:.3rem;
-  padding:.55rem;border:1px solid var(--border);border-radius:10px;background:var(--card);
-}
-.settings-voice-tile.selected {border-color:var(--control-accent);background:color-mix(in srgb,var(--accent) 9%,var(--card))}
-.settings-voice-tile small {display:block;margin-inline-start:1.55rem}
-.settings-voice-choice {display:flex;align-items:center;gap:.35rem;font-size:.9rem;cursor:pointer}
-.settings-voice-choice input {margin:0}
-.settings-preview-voice {padding:.42rem .56rem;min-height:36px;font-size:.85rem}
 .settings-audio-group .settings-range {background:var(--card)}
 .settings-samples,.settings-review-layout {display:grid;gap:.55rem}
 .settings-samples {padding-top:.55rem;border-top:1px solid var(--border)}
@@ -423,7 +409,7 @@ const clickSection = key => {
 .settings-reward-text input {background:var(--card)}
 .settings-wheel-prizes {display:grid;gap:.55rem}
 .settings-wheel-prize {display:grid;grid-template-columns:minmax(0,1fr);gap:.65rem;align-items:end}
-.settings-wheel-prize:has(.settings-wheel-chance) {grid-template-columns:minmax(0,1fr) minmax(5rem,8rem)}
+.settings-wheel-prize:has(.settings-wheel-chance) {grid-template-columns:minmax(0,1fr) minmax(5rem,8rem) auto}
 .settings-wheel-chance {position:relative;display:grid;align-items:center}
 .settings-wheel-chance input {padding-inline-end:1.65rem;font-variant-numeric:tabular-nums}
 .settings-wheel-chance > span {position:absolute;inset-inline-end:.55rem;color:var(--muted);pointer-events:none}

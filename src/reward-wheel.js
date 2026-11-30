@@ -13,13 +13,43 @@ export function rewardWheel(first,second,chance) {
 }
 
 export function resultWheel(result,settings) {
-  return rewardWheel(
-    result.wheel?.first ?? result.rewardText ?? settings.rewardText,
-    result.wheel?.second ?? settings.wheelSecond,
-    result.wheel?.chance ?? settings.wheelChance
-  )
+  if (result.wheel) return wheelOptions(result.wheel)
+  if (settings.wheelPrizes) return wheelOptions(settings.wheelPrizes)
+  return wheelOptions(rewardWheel(
+    result.rewardText ?? settings.rewardText,
+    settings.wheelSecond,
+    settings.wheelChance
+  ))
 }
 
-export function wheelWinner(chance,draw=Math.random()) {
-  return draw<chance/100 ? 0 : 1
+export function distributeOdds(prizes,total=100) {
+  const sum=prizes.reduce((value,prize)=>value+prize.chance,0)
+  let cumulative=0
+  let allocated=0
+  return prizes.map(prize=>{
+    cumulative+=sum ? prize.chance/sum : 1/prizes.length
+    const next=Math.round(cumulative*total)
+    const chance=next-allocated
+    allocated=next
+    return {...prize,chance}
+  })
+}
+
+export function wheelOptions(wheel) {
+  if (Array.isArray(wheel) && wheel.length>=2) {
+    return distributeOdds(wheel.map(prize=>({
+      name:typeof prize?.name==='string' ? prize.name.slice(0,120) : '',
+      chance:Number.isFinite(prize?.chance) ? cleanWheelChance(prize.chance) : 0
+    })))
+  }
+  const {first,second,chance}=rewardWheel(wheel?.first,wheel?.second,wheel?.chance)
+  return [{name:first,chance},{name:second,chance:100-chance}]
+}
+
+export function drawWheelPrize(prizes,draw=Math.random()) {
+  let threshold=0
+  return prizes.findIndex(prize=>{
+    threshold+=prize.chance
+    return draw<threshold/100
+  })
 }
