@@ -1,0 +1,476 @@
+<script setup>
+import { computed, nextTick, onMounted, onUnmounted, reactive, ref, watch } from 'vue'
+import {
+  ArrowDown, ArrowLeft, ArrowRight, ArrowUp, BookOpen, BookOpenText, CalendarDays, ChartNoAxesColumnIncreasing, ClipboardCheck,
+  Copy, Download, FileQuestion, GraduationCap, GripVertical, History, House, Layers3, Moon, Pencil, Play, Plus, Search,
+  Settings, Sparkles, Sun, Target, Trash2, Upload, X
+} from '@lucide/vue'
+import QuestionEditor from './QuestionEditor.vue'
+import BulkImport from './BulkImport.vue'
+import Quiz from './Quiz.vue'
+import Result from './Result.vue'
+import { answered, copy, correctAnswer, createRun, date, duration, flags, grade, id, labels, preferences, summary } from './model'
+import { csv, importLibrary, safeImage } from './imports'
+import { download, imageFile, load, save } from './storage'
+
+const state = reactive({ libraries:[], results:[], settings:{...preferences}, active:null })
+const page = ref('home'), libId = ref(''), resultId = ref('')
+const modal = ref(''), dialog = ref(null), modalError = ref(''), ready = ref(false), notice = ref(''), storageError = ref('')
+const saving = ref(false)
+const editor = ref(null), editorKey = ref(0), libraryForm = ref(null), moveTo = ref('')
+const selected = ref([]), drag = ref(''), questionSearch = ref(''), questionType = ref('')
+const libSearch = ref(''), libSort = ref('new')
+const historySearch = ref(''), historyLibrary = ref(''), historyDate = ref(''), historySort = ref('new')
+const now = ref(Date.now())
+const library = computed(() => state.libraries.find(l=>l.id===libId.value))
+const result = computed(() => state.results.find(r=>r.id===resultId.value))
+const setup = ref(null)
+const system = matchMedia('(prefers-color-scheme: dark)')
+const darkSystem = ref(system.matches)
+const theme = computed(() => state.settings.theme==='system' ? (darkSystem.value?'dark':'light') : state.settings.theme)
+const nav = [
+  { key:'home', label:'الرئيسية', icon:House },
+  { key:'libraries', label:'مكتباتي', icon:BookOpen },
+  { key:'history', label:'سجل الاختبارات', icon:History },
+  { key:'settings', label:'الإعدادات', icon:Settings }
+]
+const iconMap = {book:BookOpenText, layers:Layers3, study:GraduationCap, target:Target}
+const iconNames = {book:'كتاب',layers:'طبقات',study:'دراسة',target:'هدف'}
+const accents = ['#8b7cf6','#43b7a4','#d68b55','#599eee','#d975a4']
+const recent = computed(() => [...state.results].sort((a,b)=>b.ended-a.ended).slice(0,3))
+const overall = computed(() => statistics(state.results))
+const metrics = computed(() => [
+  {label:'المكتبات',value:state.libraries.length,icon:BookOpen,tone:'violet'},
+  {label:'إجمالي الأسئلة',value:state.libraries.reduce((n,l)=>n+l.questions.length,0),icon:FileQuestion,tone:'blue'},
+  {label:'الاختبارات المكتملة',value:state.results.length,icon:ClipboardCheck,tone:'green'},
+  {label:'متوسط النتائج',value:state.results.length ? overall.value.average+'٪' : '—',icon:Target,tone:'orange'}
+])
+const filteredLibraries = computed(() => state.libraries.filter(l=>contains(l.name+' '+l.description,libSearch.value))
+  .sort((a,b)=>libSort.value==='name'?a.name.localeCompare(b.name,'ar'):libSort.value==='size'?b.questions.length-a.questions.length:b.updated-a.updated))
+const filteredQuestions = computed(() => (library.value?.questions || []).map((q,i)=>({q,i})).filter(({q})=>contains(q.text,questionSearch.value) && (!questionType.value || q.type===questionType.value)))
+const history = computed(() => state.results.filter(r=>contains(r.name,historySearch.value) && contains(r.title,historyLibrary.value) &&
+  (!historyDate.value || new Date(r.ended).toLocaleDateString('sv-SE')===historyDate.value))
+  .sort((a,b)=>historySort.value==='score'?summary(b).percent-summary(a).percent:b.ended-a.ended))
+const historyStats = computed(() => statistics(history.value))
+const trend = computed(() => [...history.value].sort((a,b)=>a.ended-b.ended).slice(-12))
+const available = computed(() => setup.value?.retry ? setup.value.retry.questions : setup.value?.ids.flatMap(key=>state.libraries.find(l=>l.id===key)?.questions || []) || [])
+const participants = computed(() => [...new Map([...state.results].reverse().map(r=>[r.name,r])).values()])
+const activeAnswered = computed(() => state.active?.questions.filter(q=>answered(state.active.answers[q.id])).length || 0)
+const settingGroups = [
+  {title:'إعدادات الاختبار',fields:flags},
+  {title:'إعدادات الصوت',fields:{sound:'تشغيل الصوت',click:'صوت الأزرار',transition:'صوت الانتقال',finish:'صوت انتهاء الاختبار'}},
+  {title:'إعدادات النتيجة',fields:{explanations:'عرض شرح الإجابات',charts:'عرض الرسوم البيانية',duration:'عرض الوقت المستغرق',celebrate:'الاحتفال بالنتيجة المرتفعة',review:'عرض مراجعة الإجابات'}}
+]
+let interval, toastTimer, audio
+let writing = Promise.resolve()
+let saveScheduled = false
+let revision = 0
+let pendingWrites = 0
+function persist() {
+  if (!ready.value || saveScheduled) return
+  saveScheduled = true
+  saving.value = true
+  queueMicrotask(saveState)
+}
+function saveState() {
+  saveScheduled = false
+  const payload = copy({...state,active:state.active?.options.autosave ? state.active : null})
+  pendingWrites++
+  writing = writing.then(async()=>{
+    try { revision = await save(payload,revision); storageError.value='' }
+    catch (error) {
+      storageError.value=error?.code==='STORAGE_CONFLICT' ? error.message : 'تعذّر حفظ البيانات على هذا الجهاز. تحقّق من مساحة التخزين أو صدّر نسخة احتياطية.'
+    } finally {
+      pendingWrites--
+      if (!pendingWrites && !saveScheduled) saving.value=false
+    }
+  })
+}
+watch(state,persist,{deep:true,flush:'sync'})
+function contains(value,query) { return value.toLowerCase().includes(query.trim().toLowerCase()) }
+function statistics(results) {
+  const rows = results.map(summary)
+  const correct = rows.reduce((n,r)=>n+r.correct,0)
+  const answers = rows.reduce((n,r)=>n+r.correct+r.wrong+r.pending,0)
+  return {average:rows.length ? Math.round(rows.reduce((n,r)=>n+r.percent,0)/rows.length):0,
+    highest:Math.max(0,...rows.map(r=>r.percent)),answers, accuracy:answers?Math.round(correct/answers*100):0}
+}
+function toast(message) {
+  notice.value=message
+  clearTimeout(toastTimer)
+  toastTimer=setTimeout(()=>notice.value='',3000)
+}
+function sound(key) {
+  if (!state.settings.sound || !state.settings[key] || !state.settings.volume) return
+  const Audio = window.AudioContext || window.webkitAudioContext
+  if (!Audio) return
+  audio ||= new Audio()
+  const tone=audio.createOscillator(), gain=audio.createGain()
+  const time=audio.currentTime
+  tone.frequency.value = {click:480,transition:550,finish:660}[key]
+  gain.gain.setValueAtTime(state.settings.volume/1000,time)
+  gain.gain.exponentialRampToValueAtTime(0.001,time+0.1)
+  tone.connect(gain); gain.connect(audio.destination); tone.start(); tone.stop(time+0.11)
+}
+function go(key) {
+  if (key==='setup') { configure(); return }
+  page.value=key
+  window.scrollTo(0,0)
+}
+function openLibrary(key) {
+  libId.value=key
+  selected.value=[]; questionSearch.value=''; questionType.value=''
+  go('questions')
+}
+async function showModal(key) {
+  modalError.value=''
+  modal.value=key
+  await nextTick()
+  if (modal.value===key && !dialog.value.open) dialog.value.showModal()
+}
+function close() { dialog.value?.close(); modal.value='' }
+async function attach(event,target) {
+  try { target.image = await imageFile(event.target.files[0]); modalError.value='' }
+  catch (err) { modalError.value=err.message; toast(err.message) }
+}
+function editLibrary(item) {
+  libraryForm.value=item?copy(item):{id:id(),name:'',description:'',color:accents[0],icon:'book',image:'',questions:[],updated:Date.now()}
+  showModal('library')
+}
+function saveLibrary() {
+  const form=copy(libraryForm.value)
+  if (!form.name.trim()) return
+  form.name=form.name.trim(); form.updated=Date.now()
+  const index=state.libraries.findIndex(l=>l.id===form.id)
+  if (index<0) state.libraries.push(form)
+  else state.libraries.splice(index,1,form)
+  close(); toast('تم حفظ المكتبة')
+  if (index<0) openLibrary(form.id)
+}
+function duplicateLibrary(item) {
+  const clone=copy(item); clone.id=id(); clone.name+=' (نسخة)'; clone.updated=Date.now()
+  clone.questions.forEach(q=>q.id=id())
+  state.libraries.push(clone); toast('تم نسخ المكتبة')
+}
+function removeLibrary(item) {
+  if (!confirm('حذف مكتبة «'+item.name+'» وأسئلتها؟')) return
+  state.libraries=state.libraries.filter(l=>l.id!==item.id)
+  if (page.value==='questions') go('libraries')
+}
+async function importLibraries(event) {
+  const file=event.target.files[0]; event.target.value=''
+  if (!file) return
+  try {
+    const raw=JSON.parse(await file.text())
+    const libraries=(Array.isArray(raw)?raw:[raw]).map(importLibrary)
+    state.libraries.push(...libraries); toast('تم استيراد المكتبات')
+  } catch (err) { toast(err.message) }
+}
+function editQuestion(q) { editor.value=q || null; editorKey.value++; showModal('question') }
+function saveQuestion(q,again) {
+  const index=library.value.questions.findIndex(x=>x.id===q.id)
+  if (index<0) library.value.questions.push(q)
+  else library.value.questions.splice(index,1,q)
+  changed()
+  if (!again) close()
+  toast('تم حفظ السؤال')
+}
+function changed() { library.value.updated=Date.now() }
+function addQuestions(questions) { library.value.questions.push(...questions); changed(); close(); toast('تمت إضافة الأسئلة') }
+function duplicateQuestion(q,i) { library.value.questions.splice(i+1,0,{...copy(q),id:id()}); changed() }
+function deleteQuestions(ids) {
+  if (!confirm('حذف '+ids.length+' من الأسئلة المحددة؟')) return
+  library.value.questions=library.value.questions.filter(q=>!ids.includes(q.id))
+  selected.value=selected.value.filter(key=>!ids.includes(key)); changed()
+}
+function reorder(key,index) {
+  const list=[...library.value.questions]
+  const from=list.findIndex(q=>q.id===key)
+  if (from<0 || index<0 || index>=list.length || from===index) return
+  list.splice(index,0,list.splice(from,1)[0])
+  library.value.questions=list; changed()
+}
+function moveQuestions() {
+  const target=state.libraries.find(l=>l.id===moveTo.value)
+  if (!target) return
+  target.questions.push(...library.value.questions.filter(q=>selected.value.includes(q.id)))
+  library.value.questions=library.value.questions.filter(q=>!selected.value.includes(q.id))
+  target.updated=Date.now(); changed(); selected.value=[]; close()
+}
+function configure(ids=[],retry=null,wrong=false) {
+  const questions=retry?.questions.filter((_,i)=>!wrong || retry.rows[i].state==='wrong')
+  setup.value={name:retry?.name || '',image:retry?.avatar || '',ids:retry?.libraries || ids, size:'all', custom:1,
+    time:retry?(retry.minutes || 0):0, customTime:5,
+    options:{...(retry?.options || state.settings)},
+    retry:retry?{title:retry.title,questions}:null}
+  if (retry && ![0,5,10,15,30,60].includes(retry.minutes)) {setup.value.time='custom'; setup.value.customTime=retry.minutes}
+  page.value='setup'; window.scrollTo(0,0)
+}
+function chooseParticipant() {
+  const item=participants.value.find(r=>r.name===setup.value.name)
+  if (item) setup.value.image=item.avatar || ''
+}
+function begin() {
+  const form=setup.value
+  const limit=form.size==='all'?available.value.length:Number(form.size==='custom'?form.custom:form.size)
+  const minutes=Number(form.time==='custom'?form.customTime:form.time)
+  if (!form.name.trim() || !Number.isInteger(limit) || limit<1 || limit>available.value.length || !Number.isFinite(minutes) || minutes<0 || (form.time==='custom' && minutes<=0)) {
+    toast('أدخل اسم المتسابق وراجع عدد الأسئلة والمدة.'); return
+  }
+  if (state.active && !confirm('استبدال الاختبار الجاري؟')) return
+  const title=form.retry?.title || form.ids.map(key=>state.libraries.find(l=>l.id===key)?.name).filter(Boolean).join(' + ')
+  state.active=createRun({name:form.name.trim(),avatar:form.image,libraries:[...form.ids],title,questions:available.value,options:form.options,limit,minutes})
+  now.value=Date.now(); go('quiz')
+}
+function answer(value) {
+  const run=state.active, q=run.questions[run.pos]
+  if (run.deadline && Date.now()>=run.deadline) { submit(); return }
+  if (!run.locked[q.id]) run.answers[q.id]=value
+}
+function move(index) {
+  const run=state.active, q=run.questions[run.pos]
+  if (!run.options.edit && answered(run.answers[q.id])) run.locked[q.id]=true
+  run.pos=index; sound('transition')
+}
+function mark() {
+  const run=state.active, key=run.questions[run.pos].id
+  run.marked=run.marked.includes(key)?run.marked.filter(x=>x!==key):[...run.marked,key]
+}
+function submit() {
+  const run=state.active
+  if (!run) return
+  const previous=state.results.find(r=>r.id===run.id)
+  if (!previous) state.results.unshift(grade(run))
+  state.active=null; close(); sound('finish'); showResult(run.id)
+}
+function requestSubmit() { if (state.active.options.confirm) showModal('submit'); else submit() }
+function showResult(key) { resultId.value=key; go('result') }
+function manualGrade(index,correct) {
+  result.value.rows[index]={state:correct?'correct':'wrong',points:correct?result.value.questions[index].points:0}
+}
+function clearResult(item) {
+  if (confirm('حذف نتيجة '+item.name+'؟')) state.results=state.results.filter(r=>r.id!==item.id)
+}
+function exportResults() {
+  const safe = value => /^[\s]*[=+\-@]/.test(value) ? "'"+value : value
+  download('results.csv','\uFEFF'+csv([['المتسابق','الاختبار','التاريخ','الأسئلة','الصحيحة','الخاطئة','النسبة','الوقت'],
+    ...history.value.map(r=>{const s=summary(r);return [safe(r.name),safe(r.title),date(r.ended),r.questions.length,s.correct,s.wrong,s.percent,duration(r.elapsed)]})]))
+}
+const backup = ref(null), restoreMode = ref('merge')
+async function selectBackup(event) {
+  const file=event.target.files[0]; event.target.value=''
+  if (!file) return
+  try {
+    const raw=JSON.parse(await file.text())
+    if (raw.version!==1 || !Array.isArray(raw.libraries) || !Array.isArray(raw.results) || typeof raw.settings!=='object' || !raw.settings) throw new Error('صيغة النسخة الاحتياطية غير معروفة.')
+    if (raw.libraries.some(l=>typeof l?.id!=='string' || !Array.isArray(l.questions) || l.questions.some(q=>typeof q?.id!=='string'))) throw new Error('معرّفات المكتبات أو الأسئلة تالفة.')
+    const libraries=raw.libraries.map(l=>({...importLibrary(l),id:l.id,updated:Number.isFinite(l.updated)?l.updated:Date.now()}))
+    const validateRun=(run,completed)=>{
+      if (typeof run?.id!=='string' || typeof run.name!=='string' || typeof run.title!=='string' || !Array.isArray(run.libraries) ||
+        !Array.isArray(run.questions) || !run.questions.length || !run.questions.every(q=>typeof q?.id==='string') || !run.answers ||
+        !Object.values(run.answers).every(x=>typeof x==='string') || !Array.isArray(run.marked) || !run.locked ||
+        !Number.isFinite(run.started) || !Number.isFinite(run.deadline) || !Number.isInteger(run.pos) || run.pos<0 || run.pos>=run.questions.length ||
+        (completed && (!Number.isFinite(run.ended) || !Number.isFinite(run.elapsed) || !Array.isArray(run.rows) ||
+          run.rows.length!==run.questions.length || run.rows.some((row,i)=>!['correct','wrong','blank','pending'].includes(row?.state) || !Number.isFinite(row.points) || row.points<0 || row.points>run.questions[i].points)))) throw new Error('بيانات أحد الاختبارات تالفة.')
+      const normalized=importLibrary({name:'نسخة',questions:run.questions}).questions
+      const answers={},questions=normalized.map((q,i)=>{
+        const original=run.questions[i],value=run.answers[original.id]
+        if(value) answers[original.id]=q.type==='text'?value:q.options[original.options.findIndex(o=>o.id===value)]?.id || ''
+        return {...q,id:original.id}
+      })
+      return {...run,questions,answers,avatar:safeImage(run.avatar),options:cleanSettings(run.options)}
+    }
+    backup.value={libraries,results:raw.results.map(r=>validateRun(r,true)),active:raw.active?validateRun(raw.active,false):null,settings:cleanSettings(raw.settings)}
+    restoreMode.value='merge'; showModal('backup')
+  } catch (err) { toast(err.message) }
+}
+function cleanSettings(input) {
+  const settings={...preferences}
+  for (const key of Object.keys(settings)) if (typeof input?.[key]===typeof settings[key]) settings[key]=input[key]
+  if (!['dark','light','coffee','system'].includes(settings.theme)) settings.theme='dark'
+  settings.font=Math.min(125,Math.max(90,settings.font)); settings.volume=Math.min(100,Math.max(0,settings.volume))
+  return settings
+}
+function restore() {
+  const data=backup.value
+  if (restoreMode.value==='replace') {
+    if (!confirm('استبدال جميع البيانات الحالية بالنسخة الاحتياطية؟')) return
+    Object.assign(state,data)
+  } else {
+    for (const key of ['libraries','results']) {
+      const existing=new Set(state[key].map(item=>item.id))
+      state[key].push(...data[key].filter(item=>{if(existing.has(item.id)) return false;existing.add(item.id);return true}))
+    }
+    state.active ||= data.active
+  }
+  close(); toast('تم استيراد النسخة الاحتياطية')
+}
+function tick() {
+  now.value=Date.now()
+  if (state.active?.deadline && now.value>=state.active.deadline) submit()
+}
+const syncSystem = event => darkSystem.value=event.matches
+watch(theme,value=>document.documentElement.dataset.theme=value,{immediate:true})
+watch(()=>state.settings.font,value=>document.documentElement.style.fontSize=value+'%',{immediate:true})
+onMounted(async()=>{
+  system.addEventListener('change',syncSystem)
+  try {
+    const stored=await load()
+    if (stored) {
+      revision=stored.revision || 0
+      state.libraries=stored.libraries
+      state.results=stored.results
+      state.active=stored.active
+      state.settings={...preferences,...stored.settings}
+    }
+  } catch { storageError.value='تعذّرت قراءة البيانات المحلية.' }
+  ready.value=true
+  tick(); interval=setInterval(tick,250)
+})
+onUnmounted(()=>{clearInterval(interval);clearTimeout(toastTimer);system.removeEventListener('change',syncSystem)})
+</script>
+
+<template>
+  <div class="app" :class="{'no-motion':!state.settings.motion}" @click.capture="$event.target.closest('button') && sound('click')">
+    <header class="topbar">
+      <div class="shell header-inner" :class="{'in-quiz':page==='quiz'}">
+        <button class="brand" aria-label="اختبرني، الرئيسية" @click="page==='quiz'?showModal('exit'):go('home')"><span class="brand-icon"><ClipboardCheck :size="22"/></span><span>اختبرني</span></button>
+        <nav v-if="page!=='quiz'" aria-label="التنقل الرئيسي"><button v-for="n in nav" :key="n.key" :class="{active:page===n.key || n.key==='libraries' && page==='questions'}" :aria-current="page===n.key?'page':undefined" @click="go(n.key)"><component :is="n.icon" :size="17"/>{{n.label}}</button></nav>
+        <button class="theme-button" aria-label="تبديل الوضع الفاتح والداكن" @click="state.settings.theme=theme==='dark'?'light':'dark'"><Sun v-if="theme==='dark'" :size="19"/><Moon v-else :size="19"/></button>
+      </div>
+    </header>
+    <main class="shell main">
+      <p v-if="storageError" class="panel error" role="alert">{{storageError}}</p>
+      <div v-if="!ready" class="loading" role="status">جارٍ تحميل بياناتك…</div>
+      <template v-else-if="page==='home'">
+        <section class="hero">
+          <div class="hero-content">
+            <span class="hero-tag"><Sparkles :size="15"/> مساحة اختباراتك الشخصية</span>
+            <h1>اختبر معلوماتك،<br><span>وطوّر مستواك.</span></h1>
+            <p>أنشئ اختباراتك، راجع أخطاءك، وتابع تقدّمك في مكان واحد.</p>
+            <div class="row wrap"><button class="primary" @click="configure()"><Play :size="19"/> بدء اختبار جديد</button><button class="hero-secondary" @click="go('libraries')"><BookOpen :size="19"/> مكتباتي</button></div>
+          </div>
+          <div class="hero-art" aria-hidden="true"><img src="./assets/hero.webp" alt=""></div>
+        </section>
+        <section v-if="state.active" class="panel row between wrap resume"><div><strong>اختبار غير مكتمل</strong><p class="muted">{{state.active.title}} · {{state.active.name}}</p></div><button class="primary" @click="go('quiz')">استكمال الاختبار <ArrowLeft :size="17"/></button></section>
+        <section class="section">
+          <div class="section-title row between"><h2>نظرة عامة</h2><ChartNoAxesColumnIncreasing :size="21"/></div>
+          <div class="stats-grid"><article v-for="metric in metrics" :key="metric.label" class="panel metric"><span class="icon-box" :class="metric.tone"><component :is="metric.icon" :size="20"/></span><span>{{metric.label}}</span><strong>{{metric.value}}</strong></article></div>
+        </section>
+        <div class="home-grid section">
+          <section class="panel home-panel">
+            <div class="row between wrap"><div class="row"><span class="icon-box violet"><BookOpen :size="19"/></span><h2>مكتباتي</h2></div><button class="text-button" @click="go('libraries')">عرض المكتبات <ArrowLeft :size="16"/></button></div>
+            <div v-if="!state.libraries.length" class="empty"><span class="empty-art"><BookOpenText :size="35"/><Sparkles :size="15"/></span><h3>مكتبتك الأولى تبدأ هنا</h3><p>اجمع أسئلتك في مكتبة خاصة وابدأ اختبارك الأول.</p><button class="primary" @click="editLibrary()"><Plus :size="17"/> أنشئ مكتبتك الأولى</button></div>
+            <div v-else class="home-list"><button v-for="l in filteredLibraries.slice(0,3)" :key="l.id" @click="openLibrary(l.id)"><BookOpen :size="17"/><strong>{{l.name}}</strong><small>{{l.questions.length}} سؤال</small></button></div>
+          </section>
+          <section class="panel home-panel">
+            <div class="row between wrap"><div class="row"><span class="icon-box blue"><History :size="19"/></span><h2>آخر الاختبارات</h2></div><button class="text-button" @click="go('history')">عرض السجل <ArrowLeft :size="16"/></button></div>
+            <div v-if="!state.results.length" class="empty"><span class="empty-art blue"><ClipboardCheck :size="35"/><Sparkles :size="15"/></span><h3>لا توجد اختبارات مكتملة</h3><p>ستظهر أحدث نتائجك هنا بعد تسليم أول اختبار.</p></div>
+            <div v-else class="home-list"><button v-for="r in recent" :key="r.id" @click="showResult(r.id)"><ClipboardCheck :size="17"/><strong>{{r.name}} <small>{{date(r.ended)}}</small></strong><span>{{summary(r).percent}}٪</span></button></div>
+          </section>
+        </div>
+      </template>
+
+      <template v-else-if="page==='libraries'">
+        <div class="page-title row between wrap"><div><h1>مكتباتي</h1><p class="muted">أنشئ مكتباتك الخاصة ونظّم أسئلتك.</p></div><div class="row wrap"><label class="button"><Upload :size="17"/> استيراد مكتبة <input class="sr-only" type="file" accept=".json" @change="importLibraries"></label><button class="primary" @click="editLibrary()"><Plus :size="17"/> إنشاء مكتبة</button></div></div>
+        <div v-if="state.libraries.length" class="toolbar row wrap"><label class="search grow"><Search :size="18"/><input v-model="libSearch" aria-label="بحث عن مكتبة" placeholder="بحث عن مكتبة"></label><label class="inline">الترتيب<select v-model="libSort"><option value="new">آخر تعديل</option><option value="name">الاسم</option><option value="size">عدد الأسئلة</option></select></label></div>
+        <div v-if="!filteredLibraries.length" class="empty panel"><span class="empty-art"><BookOpenText :size="35"/></span><h2>{{state.libraries.length?'لا توجد نتائج':'لا توجد مكتبات بعد'}}</h2><button v-if="!state.libraries.length" class="primary" @click="editLibrary()"><Plus :size="17"/> أنشئ مكتبتك الأولى</button></div>
+        <div class="library-grid">
+          <article v-for="l in filteredLibraries" :key="l.id" class="panel stack library-card" :style="{'--library-color':l.color}">
+            <img v-if="l.image" class="library-image" :src="l.image" :alt="l.name"><span v-else class="icon-box library-icon"><component :is="iconMap[l.icon] || BookOpenText"/></span>
+            <h2>{{l.name}}</h2><p v-if="l.description" class="muted">{{l.description}}</p><p class="muted">{{l.questions.length}} سؤال · {{date(l.updated)}}</p>
+            <div class="row wrap"><button class="primary" :disabled="!l.questions.length" @click="configure([l.id])"><Play :size="16"/> بدء اختبار</button><button @click="openLibrary(l.id)">إدارة الأسئلة</button></div>
+            <div class="row library-tools"><button aria-label="تعديل المكتبة" title="تعديل المكتبة" @click="editLibrary(l)"><Pencil :size="16"/></button><button aria-label="نسخ المكتبة" title="نسخ المكتبة" @click="duplicateLibrary(l)"><Copy :size="16"/></button><button aria-label="تصدير المكتبة" title="تصدير المكتبة" @click="download(l.name+'.json',l)"><Download :size="16"/></button><button aria-label="حذف المكتبة" title="حذف المكتبة" @click="removeLibrary(l)"><Trash2 :size="16"/></button></div>
+          </article>
+        </div>
+      </template>
+
+      <template v-else-if="page==='questions' && library">
+        <button class="text-button" @click="go('libraries')"><ArrowRight :size="17"/> مكتباتي</button>
+        <div class="page-title row between wrap"><div><h1>{{library.name}}</h1><p class="muted">{{library.description || library.questions.length+' سؤال'}}</p></div><div class="row wrap"><button @click="showModal('bulk')"><Upload :size="17"/> إضافة جماعية</button><button class="primary" @click="editQuestion()"><Plus :size="17"/> إضافة سؤال</button></div></div>
+        <div class="toolbar row wrap"><label class="search grow"><Search :size="18"/><input v-model="questionSearch" aria-label="بحث في الأسئلة" placeholder="بحث في الأسئلة"></label><label class="inline">نوع السؤال<select v-model="questionType"><option value="">الكل</option><option v-for="(label,key) in labels" :key="key" :value="key">{{label}}</option></select></label></div>
+        <div v-if="selected.length" class="panel row wrap"><strong>{{selected.length}} محدد</strong><button :disabled="state.libraries.length<2" @click="moveTo='';showModal('move')">نقل إلى مكتبة أخرى</button><button @click="deleteQuestions(selected)">حذف المحدد</button></div>
+        <div v-if="!filteredQuestions.length" class="empty panel"><span class="empty-art"><FileQuestion :size="35"/></span><h2>{{library.questions.length?'لا توجد نتائج':'المكتبة فارغة'}}</h2><p v-if="!library.questions.length">أضف سؤالًا يدويًا أو استورد مجموعة أسئلة.</p></div>
+        <div class="stack">
+          <article v-for="{q,i} in filteredQuestions" :key="q.id" class="panel row question-row wrap" @dragover.prevent @drop.prevent="reorder(drag,i);drag=''">
+            <span class="drag" draggable="true" title="اسحب لترتيب السؤال" @dragstart="drag=q.id;$event.dataTransfer.setData('text/plain',q.id)" @dragend="drag=''"><GripVertical :size="18"/></span>
+            <input v-model="selected" type="checkbox" :aria-label="'تحديد سؤال '+(i+1)" :value="q.id">
+            <div class="grow"><strong>{{i+1}}. {{q.text}}</strong><p class="muted">{{labels[q.type]}} · {{q.points}} درجة · {{q.manual?'تصحيح يدوي':correctAnswer(q)}}</p></div>
+            <div class="row question-tools wrap"><button aria-label="تحريك للأعلى" :disabled="!i" @click="reorder(q.id,i-1)"><ArrowUp :size="16"/></button><button aria-label="تحريك للأسفل" :disabled="i===library.questions.length-1" @click="reorder(q.id,i+1)"><ArrowDown :size="16"/></button><button aria-label="تعديل السؤال" @click="editQuestion(q)"><Pencil :size="16"/></button><button aria-label="نسخ السؤال" @click="duplicateQuestion(q,i)"><Copy :size="16"/></button><button aria-label="حذف السؤال" @click="deleteQuestions([q.id])"><Trash2 :size="16"/></button></div>
+          </article>
+        </div>
+      </template>
+
+      <template v-else-if="page==='setup' && setup">
+        <div class="page-title"><h1>إعداد الاختبار</h1><p class="muted">اختر الأسئلة والطريقة التي تريد الاختبار بها.</p></div>
+        <div v-if="state.active" class="panel row between wrap"><strong>لديك اختبار غير مكتمل</strong><button @click="go('quiz')">استكمال الاختبار</button></div>
+        <form class="stack" @submit.prevent="begin">
+          <div class="setup-grid">
+            <section class="panel stack"><h2>بيانات المتسابق</h2><label>اسم المتسابق<input v-model="setup.name" required autocomplete="off" list="participants" @change="chooseParticipant"></label><datalist id="participants"><option v-for="p in participants" :key="p.name" :value="p.name"/></datalist>
+              <label>صورة شخصية (اختياري)<input type="file" accept="image/*" @change="attach($event,setup)"></label><div v-if="setup.image" class="row"><img class="avatar" :src="setup.image" alt="صورة المتسابق"><button type="button" @click="setup.image=''">إزالة الصورة</button></div>
+              <h2>اختر المكتبات</h2><p v-if="setup.retry">{{setup.retry.title}} · إعادة الاختبار</p><p v-else-if="!state.libraries.length" class="muted">أضف مكتبة وأسئلة أولًا. <button type="button" @click="go('libraries')">مكتباتي</button></p>
+              <label v-for="l in setup.retry?[]:state.libraries" :key="l.id" class="check"><input v-model="setup.ids" type="checkbox" :value="l.id" :disabled="!l.questions.length">{{l.name}} · {{l.questions.length}} سؤال</label>
+              <strong>{{available.length}} سؤال متاح</strong>
+            </section>
+            <section class="panel stack"><h2>عدد الأسئلة والوقت</h2><label>عدد الأسئلة<select v-model="setup.size"><option value="all">جميع الأسئلة</option><option v-for="n in [10,20,30,50]" :key="n" :value="n" :disabled="n>available.length">{{n}} سؤال</option><option value="custom">عدد مخصص</option></select></label>
+              <label v-if="setup.size==='custom'">العدد المخصص<input v-model.number="setup.custom" type="number" min="1" :max="available.length" required></label>
+              <label>مدة الاختبار<select v-model="setup.time"><option :value="0">بدون مؤقت</option><option v-for="n in [5,10,15,30,60]" :key="n" :value="n">{{n}} دقائق</option><option value="custom">وقت مخصص</option></select></label>
+              <label v-if="setup.time==='custom'">الوقت المخصص بالدقائق<input v-model.number="setup.customTime" type="number" min="0.01" max="1440" step="any" required></label>
+            </section>
+          </div>
+          <section class="panel stack"><h2>خيارات الاختبار</h2><div class="toggle-grid"><label v-for="(label,key) in flags" :key="key" class="check"><input v-model="setup.options[key]" type="checkbox">{{label}}</label></div></section>
+          <button class="primary align-start" :disabled="!available.length" type="submit"><Play :size="17"/> ابدأ الاختبار</button>
+        </form>
+      </template>
+
+      <Quiz v-else-if="page==='quiz' && state.active" :run="state.active" :now="now" @answer="answer" @move="move" @mark="mark" @submit="requestSubmit" @exit="showModal('exit')"/>
+      <Result v-else-if="page==='result' && result" :result="result" :settings="state.settings" @retry="configure([],result,$event)" @go="go" @grade="manualGrade"/>
+
+      <template v-else-if="page==='history'">
+        <div class="page-title row between wrap"><div><h1>سجل الاختبارات</h1><p class="muted">راجع نتائجك وتابع تقدّمك.</p></div><button :disabled="!history.length" @click="exportResults"><Download :size="17"/> تصدير النتائج</button></div>
+        <div class="toolbar row wrap"><label class="grow">اسم المتسابق<input v-model="historySearch" placeholder="ابحث باسم المتسابق"></label><label class="grow">اسم المكتبة أو الاختبار<input v-model="historyLibrary" placeholder="ابحث باسم الاختبار"></label><label>تاريخ الاختبار<input v-model="historyDate" type="date"></label><label>الترتيب<select v-model="historySort"><option value="new">الأحدث</option><option value="score">أعلى نتيجة</option></select></label></div>
+        <div v-if="history.length" class="stack">
+          <div class="stats-grid"><div v-for="m in [{label:'الاختبارات المكتملة',n:history.length},{label:'متوسط النتائج',n:historyStats.average+'٪'},{label:'أعلى نتيجة',n:historyStats.highest+'٪'},{label:'الأسئلة المجاب عنها',n:historyStats.answers},{label:'نسبة الإجابات الصحيحة',n:historyStats.accuracy+'٪'}]" :key="m.label" class="panel metric"><span>{{m.label}}</span><strong>{{m.n}}</strong></div></div>
+          <section v-if="state.settings.charts" class="panel stack"><h2>تطور النتائج</h2><div class="trend"><div v-for="r in trend" :key="r.id" :title="date(r.ended)" :style="{'--height':summary(r).percent+'%'}"><span>{{summary(r).percent}}٪</span></div></div></section>
+          <article v-for="r in history" :key="r.id" class="panel row between wrap">
+            <div class="stack compact"><button class="text-button" @click="showResult(r.id)">{{r.name}} · {{r.title}} <ArrowLeft :size="16"/></button><span class="muted">{{date(r.ended)}} · {{r.questions.length}} سؤال · {{summary(r).correct}} صحيحة · {{summary(r).wrong}} خاطئة · <bdi>{{duration(r.elapsed)}}</bdi></span><span class="muted">{{summary(r).pending?'بانتظار التصحيح':'مكتمل'}}</span></div>
+            <div class="row wrap"><strong class="pill">{{summary(r).percent}}٪</strong><button @click="configure([],r)">إعادة الاختبار</button><button aria-label="حذف النتيجة" @click="clearResult(r)"><Trash2 :size="17"/></button></div>
+          </article>
+        </div>
+        <div v-else class="empty panel"><span class="empty-art blue"><History :size="35"/></span><h2>{{state.results.length?'لا توجد نتائج مطابقة':'لا توجد اختبارات مكتملة'}}</h2></div>
+      </template>
+
+      <template v-else-if="page==='settings'">
+        <div class="page-title"><h1>الإعدادات</h1><p class="muted">اضبط المظهر وتجربة الاختبار.</p></div>
+        <div class="stack">
+          <section class="panel stack"><h2>المظهر</h2><div class="theme-grid"><button v-for="(label,key) in {dark:'داكن',coffee:'بني',light:'فاتح',system:'حسب النظام'}" :key="key" :aria-pressed="state.settings.theme===key" :class="{selected:state.settings.theme===key}" @click="state.settings.theme=key">{{label}}</button></div><label>حجم الخط {{state.settings.font}}٪ <input v-model.number="state.settings.font" type="range" min="90" max="125" step="5"></label><label class="check"><input v-model="state.settings.motion" type="checkbox">تشغيل الحركات</label></section>
+          <section v-for="group in settingGroups" :key="group.title" class="panel stack"><h2>{{group.title}}</h2><div class="toggle-grid"><label v-for="(label,key) in group.fields" :key="key" class="check"><input v-model="state.settings[key]" type="checkbox">{{label}}</label></div><label v-if="group.title==='إعدادات الصوت'">مستوى الصوت {{state.settings.volume}}٪ <input v-model.number="state.settings.volume" type="range" min="0" max="100"></label></section>
+          <section class="panel stack"><h2>النسخ الاحتياطي</h2><p class="muted">تحفظ البيانات محليًا. حذف بيانات المتصفح قد يؤدي إلى فقدانها. احتفظ بنسخة من مكتباتك ونتائجك.</p><div class="row wrap"><button @click="download('ikhtabirni-backup.json',{version:1,...state})"><Download :size="17"/> تصدير نسخة كاملة</button><button @click="download('libraries.json',state.libraries)">تصدير المكتبات</button><button @click="download('history.json',state.results)">تصدير السجل</button><label class="button"><Upload :size="17"/> استيراد نسخة احتياطية<input class="sr-only" type="file" accept=".json" @change="selectBackup"></label></div></section>
+        </div>
+      </template>
+    </main>
+
+    <footer class="shell footer"><span class="row"><ClipboardCheck :size="17"/> اختبرني</span><span v-if="saving" role="status">جارٍ حفظ البيانات…</span><span v-else>تُحفظ بياناتك على هذا الجهاز.</span></footer>
+    <div v-if="notice" class="toast" role="status">{{notice}}</div>
+    <dialog ref="dialog" class="dialog" @close="modal=''">
+      <div class="row between dialog-heading"><h2>{{{library:libraryForm?.id && state.libraries.some(l=>l.id===libraryForm.id)?'تعديل المكتبة':'إنشاء مكتبة', question:editor?'تعديل السؤال':'إضافة سؤال',bulk:'إضافة جماعية',move:'نقل الأسئلة',submit:'تسليم الاختبار',exit:'الخروج من الاختبار',backup:'استيراد النسخة الاحتياطية'}[modal]}}</h2><button aria-label="إغلاق" @click="close"><X :size="20"/></button></div>
+      <form v-if="modal==='library' && libraryForm" class="stack" @submit.prevent="saveLibrary">
+        <label>اسم المكتبة<input v-model="libraryForm.name" required autofocus maxlength="100"></label><label>الوصف (اختياري)<textarea v-model="libraryForm.description" rows="2"/></label>
+        <label>الأيقونة<select v-model="libraryForm.icon"><option v-for="(name,key) in iconNames" :key="key" :value="key">{{name}}</option></select></label>
+        <label>لون المكتبة<input v-model="libraryForm.color" type="color"></label>
+        <label>صورة المكتبة (اختياري)<input type="file" accept="image/*" @change="attach($event,libraryForm)"></label><div v-if="libraryForm.image" class="row"><img class="attachment" :src="libraryForm.image" alt="صورة المكتبة"><button type="button" @click="libraryForm.image=''">إزالة الصورة</button></div>
+        <p v-if="modalError" class="error">{{modalError}}</p><button class="primary" type="submit">حفظ المكتبة</button>
+      </form>
+      <QuestionEditor v-if="modal==='question'" :key="editorKey" :initial="editor" @save="saveQuestion" @close="close"/>
+      <BulkImport v-if="modal==='bulk'" :existing="library.questions" @import="addQuestions"/>
+      <form v-if="modal==='move'" class="stack" @submit.prevent="moveQuestions"><label>المكتبة الوجهة<select v-model="moveTo" required><option value="" disabled>اختر مكتبة</option><option v-for="l in state.libraries.filter(l=>l.id!==libId)" :key="l.id" :value="l.id">{{l.name}}</option></select></label><button class="primary" type="submit">تأكيد النقل</button></form>
+      <div v-if="modal==='submit' && state.active" class="stack">
+        <p>الإجمالي {{state.active.questions.length}} · المجاب {{activeAnswered}} · المتروك {{state.active.questions.length-activeAnswered}} · للمراجعة {{state.active.marked.length}}</p>
+        <p v-if="activeAnswered<state.active.questions.length" class="warning">توجد أسئلة لم تُجب عنها.</p>
+        <div class="row wrap"><button class="primary" @click="submit">تسليم الاختبار</button><button @click="close">العودة للمراجعة</button></div>
+      </div>
+      <div v-if="modal==='exit' && state.active" class="stack"><p>{{state.active.options.autosave?'يمكنك استكمال الاختبار من الرئيسية. سيستمر المؤقت إن كان مفعّلًا.':'الحفظ التلقائي متوقف. ستُفقد المحاولة إذا أغلقت الصفحة.'}}</p><div class="row wrap"><button class="primary" @click="close();go('home')">الخروج إلى الرئيسية</button><button @click="close">متابعة الاختبار</button></div></div>
+      <div v-if="modal==='backup'" class="stack"><p>{{backup.libraries.length}} مكتبة · {{backup.results.length}} نتيجة</p><label class="check"><input v-model="restoreMode" type="radio" value="merge">دمج البيانات مع الاحتفاظ بالإعدادات الحالية</label><label class="check"><input v-model="restoreMode" type="radio" value="replace">استبدال البيانات والإعدادات</label><button class="primary" @click="restore">تأكيد الاستيراد</button></div>
+    </dialog>
+  </div>
+</template>
