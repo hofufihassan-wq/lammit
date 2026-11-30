@@ -16,7 +16,7 @@ export const preferences = {
   back:true, skip:true, edit:true, mark:true, map:true, progress:true, count:true, clock:true,
   autosave:true, confirm:true, ...audioDefaults,
   explanations:true, charts:true, duration:true, celebrate:true, reward:'confetti', rewardText:'',
-  wheelSecond:'', wheelChance:defaultWheelChance, review:true, reviewLayout:'list'
+  wheelSecond:'', wheelPin:'', wheelChance:defaultWheelChance, review:true, reviewLayout:'list'
 }
 export const choice = (text = '') => ({ id:id(), text, image:'' })
 export function question(type = 'choice') {

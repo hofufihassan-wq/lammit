@@ -81,7 +81,36 @@ const wheelPrizes = [
   {key:'rewardText',name:'المكافأة الأولى',chance:'نسبة حظ المكافأة الأولى',example:'مثال: اختيار النشاط القادم'},
   {key:'wheelSecond',name:'المكافأة الثانية',chance:'نسبة حظ المكافأة الثانية',example:'مثال: نجمة إضافية'}
 ]
+const wheelUnlocked=ref(false)
+const wheelPin=ref('')
+const wheelPinError=ref('')
+const checkingPin=ref(false)
+async function unlockWheel() {
+  if (checkingPin.value) return
+  const pin=wheelPin.value.replace(/[٠-٩۰-۹]/g,digit=>String(digit.charCodeAt(0)&15))
+  if (!/^\d{4,12}$/.test(pin)) { wheelPinError.value='أدخل رمزًا من ٤ إلى ١٢ رقمًا.'; return }
+  checkingPin.value=true
+  wheelPinError.value=''
+  try {
+    const stored=props.settings.wheelPin
+    const salt=stored ? stored.split('.')[0] : [...crypto.getRandomValues(new Uint8Array(16))]
+      .map(byte=>byte.toString(16).padStart(2,'0')).join('')
+    const encoder=new TextEncoder()
+    const key=await crypto.subtle.importKey('raw',encoder.encode(pin),'PBKDF2',false,['deriveBits'])
+    const bits=await crypto.subtle.deriveBits({name:'PBKDF2',salt:encoder.encode(salt),iterations:600000,hash:'SHA-256'},key,256)
+    const verifier=salt+'.'+[...new Uint8Array(bits)].map(byte=>byte.toString(16).padStart(2,'0')).join('')
+    if (stored && stored!==verifier) { wheelPinError.value='رمز الحماية غير صحيح.'; return }
+    if (!stored) props.settings.wheelPin=verifier
+    wheelUnlocked.value=true
+  } catch {
+    wheelPinError.value='تعذّر التحقق من رمز الحماية.'
+  } finally {
+    checkingPin.value=false
+    wheelPin.value=''
+  }
+}
 function setWheelChance(event,index) {
+  if (!wheelUnlocked.value) return
   const chance=cleanWheelChance(event.target.valueAsNumber)
   props.settings.wheelChance=index===0 ? chance : 100-chance
   event.target.value=chance
@@ -253,13 +282,22 @@ const clickSection = key => {
               </label>
             </div>
             <template v-if="settings.reward==='wheel'">
+              <form v-if="!wheelUnlocked" class="stack" @submit.prevent="unlockWheel">
+                <label>رمز حماية نسب الحظ
+                  <input v-model="wheelPin" type="password" inputmode="numeric" maxlength="12"
+                    :autocomplete="settings.wheelPin ? 'current-password' : 'new-password'">
+                </label>
+                <button type="submit" class="align-start" :disabled="checkingPin">{{ settings.wheelPin ? 'فتح تعديل النسب' : 'إنشاء رمز الحماية' }}</button>
+                <p v-if="wheelPinError" class="error" role="alert">{{ wheelPinError }}</p>
+              </form>
+              <button v-else type="button" class="align-start" @click="wheelUnlocked=false">قفل النسب</button>
               <div class="settings-wheel-prizes">
                 <div v-for="(prize,index) in wheelPrizes" :key="prize.key" class="settings-wheel-prize">
                   <label class="settings-reward-text">
                     {{ prize.name }}
                     <input v-model="settings[prize.key]" type="text" maxlength="120" :placeholder="prize.example">
                   </label>
-                  <label class="settings-reward-text">
+                  <label v-if="wheelUnlocked" class="settings-reward-text">
                     نسبة الحظ
                     <span class="settings-wheel-chance">
                       <input :value="index===0 ? settings.wheelChance : 100-settings.wheelChance" type="number"
@@ -269,7 +307,7 @@ const clickSection = key => {
                   </label>
                 </div>
               </div>
-              <p class="muted">مجموع النسب ١٠٠٪. المكافأة ذات حظ ٠٪ تستبعد من السحب.</p>
+              <p v-if="wheelUnlocked" class="muted">مجموع النسب ١٠٠٪. المكافأة ذات حظ ٠٪ تستبعد من السحب.</p>
             </template>
             <label v-else-if="settings.reward!=='none'" class="settings-reward-text">
               المكافأة (اختياري)
@@ -384,7 +422,8 @@ const clickSection = key => {
 .settings-reward-text {font-size:.89rem}
 .settings-reward-text input {background:var(--card)}
 .settings-wheel-prizes {display:grid;gap:.55rem}
-.settings-wheel-prize {display:grid;grid-template-columns:minmax(0,1fr) minmax(6rem,8rem);gap:.65rem;align-items:end}
+.settings-wheel-prize {display:grid;grid-template-columns:minmax(0,1fr);gap:.65rem;align-items:end}
+.settings-wheel-prize:has(.settings-wheel-chance) {grid-template-columns:minmax(0,1fr) minmax(5rem,8rem)}
 .settings-wheel-chance {position:relative;display:grid;align-items:center}
 .settings-wheel-chance input {padding-inline-end:1.65rem;font-variant-numeric:tabular-nums}
 .settings-wheel-chance > span {position:absolute;inset-inline-end:.55rem;color:var(--muted);pointer-events:none}
@@ -404,7 +443,7 @@ const clickSection = key => {
   .settings-color-grid,.settings-range-grid,.settings-switch-grid {grid-template-columns:1fr}
   .settings-sample-grid {grid-template-columns:repeat(2,minmax(0,1fr))}
   .settings-reward-options {grid-template-columns:repeat(2,minmax(0,1fr))}
-  .settings-wheel-prize {grid-template-columns:minmax(0,1fr) 6rem;gap:.45rem}
+
   .settings-reset-audio {margin-inline-start:0}
 }
 .audio-source-link {color:var(--accent-text);font-size:.88rem;justify-self:start}

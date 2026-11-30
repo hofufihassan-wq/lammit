@@ -10,13 +10,12 @@ const spinning = ref(false)
 let animation
 
 const prizes = computed(() => [
-  {name:props.config.first || 'المكافأة الأولى',chance:props.config.chance,middle:props.config.chance*1.8},
-  {name:props.config.second || 'المكافأة الثانية',chance:100-props.config.chance,middle:(100+props.config.chance)*1.8}
+  {name:props.config.first || 'المكافأة الأولى',middle:90},
+  {name:props.config.second || 'المكافأة الثانية',middle:270}
 ])
 const winningPrize = computed(() => prizes.value[props.winner])
 const angle = computed(() => winningPrize.value ? 360-winningPrize.value.middle : 0)
 const revealed = computed(() => winningPrize.value && !spinning.value)
-const percent = chance => arabicNumber.format(chance)+'٪'
 
 watch(() => props.winner, (_winner,previous) => {
   if (!winningPrize.value || previous!=null || !props.animate || !disc.value?.animate || matchMedia('(prefers-reduced-motion: reduce)').matches) return
@@ -42,27 +41,26 @@ onBeforeUnmount(() => animation?.cancel())
     </header>
     <div class="reward-wheel-layout">
       <div class="reward-wheel-stage" aria-hidden="true">
-        <div ref="disc" class="reward-wheel-disc" :style="{'--split':config.chance+'%','--stop':angle+'deg'}">
+        <div ref="disc" class="reward-wheel-disc" :style="{'--stop':angle+'deg'}">
           <template v-for="(prize,index) in prizes" :key="index">
-            <span v-if="prize.chance>=8" class="reward-wheel-number" :style="{'--middle':prize.middle+'deg'}">{{arabicNumber.format(index+1)}}</span>
+            <span class="reward-wheel-number" :style="{'--middle':prize.middle+'deg'}">{{arabicNumber.format(index+1)}}</span>
           </template>
         </div>
         <span class="reward-wheel-pointer"></span>
         <span class="reward-wheel-hub"><Gift :size="23"/></span>
       </div>
       <div class="reward-wheel-controls">
-        <ul class="reward-wheel-prizes" aria-label="المكافآت ونسب الحظ">
+        <ul class="reward-wheel-prizes" aria-label="المكافآت">
           <li v-for="(prize,index) in prizes" :key="index" class="reward-wheel-prize" :class="{won:revealed && winner===index}">
             <span class="reward-wheel-key" aria-hidden="true">{{arabicNumber.format(index+1)}}</span>
             <span dir="auto">{{prize.name}}</span>
-            <bdi class="reward-wheel-chance">{{percent(prize.chance)}}</bdi>
           </li>
         </ul>
         <button v-if="!revealed" type="button" class="primary reward-wheel-spin" :disabled="spinning || saving" @click="emit('spin')">
           <RotateCw :size="18" aria-hidden="true"/> لف العجلة
         </button>
         <p class="reward-wheel-status" :class="{'sr-only':!revealed && !spinning && !saving}" role="status">
-          <template v-if="revealed">فزت بـ <bdi>{{winningPrize.name}}</bdi> <bdi class="reward-wheel-chance">({{percent(winningPrize.chance)}})</bdi></template>
+          <template v-if="revealed">فزت بـ <bdi>{{winningPrize.name}}</bdi></template>
           <template v-else-if="spinning || saving">جارٍ لف العجلة…</template>
         </p>
       </div>
@@ -77,7 +75,7 @@ onBeforeUnmount(() => animation?.cancel())
 .reward-wheel-stage {position:relative;inline-size:min(100%,12.5rem);aspect-ratio:1;margin:.35rem auto 0;direction:ltr}
 .reward-wheel-disc {
   position:absolute;inset:0;border-radius:50%;border:.38rem solid var(--field);
-  background:conic-gradient(var(--wheel-first) 0 var(--split),var(--wheel-second) var(--split) 100%);
+  background:conic-gradient(var(--wheel-first) 0 50%,var(--wheel-second) 50% 100%);
   box-shadow:0 0 0 1px var(--border),0 .5rem 1.2rem #0003;
   transform:rotate(var(--stop));
 }
@@ -97,13 +95,12 @@ onBeforeUnmount(() => animation?.cancel())
 .reward-wheel-controls,.reward-wheel-prizes {display:grid;gap:.65rem}
 .reward-wheel-prizes {list-style:none;padding:0;margin:0}
 .reward-wheel-prize {
-  display:grid;grid-template-columns:auto minmax(0,1fr) auto;align-items:center;gap:.48rem;padding:.55rem .7rem;
+  display:grid;grid-template-columns:auto minmax(0,1fr);align-items:center;gap:.48rem;padding:.55rem .7rem;
   border:1px solid var(--border);border-radius:11px;background:var(--field);font-weight:700;overflow-wrap:anywhere;
 }
 .reward-wheel-key {width:1.65rem;height:1.65rem;border:2px solid var(--wheel-first);font-size:.9rem}
 .reward-wheel-prize:nth-child(2) .reward-wheel-key {border-color:var(--wheel-second)}
 .reward-wheel-prize.won {border-color:var(--good);background:color-mix(in srgb,var(--good) 10%,var(--field))}
-.reward-wheel-chance {color:var(--muted);font-variant-numeric:tabular-nums;white-space:nowrap}
 .reward-wheel-spin {justify-self:start}
 .reward-wheel-status {color:var(--accent-text);font-weight:800}
 @media (max-width:620px) {
