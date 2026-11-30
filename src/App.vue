@@ -1,10 +1,11 @@
 <script setup>
 import { computed, nextTick, onMounted, onUnmounted, reactive, ref, watch } from 'vue'
 import {
-  ArrowDown, ArrowLeft, ArrowRight, ArrowUp, BookOpen, BookOpenText, Brain, Coffee, ChartNoAxesColumnIncreasing, ClipboardCheck,
+  ArrowDown, ArrowLeft, ArrowRight, ArrowUp, BookOpen, BookOpenText, Brain, Coffee,
   Copy, Download, FileQuestion, GripVertical, History, House, Moon, Pencil, Play, Plus, Search,
-  Settings, Sparkles, Sun, Target, Trash2, Upload, X
+  Settings, Sun, Trash2, Upload, X
 } from '@lucide/vue'
+import HomeDashboard from './HomeDashboard.vue'
 import QuestionEditor from './QuestionEditor.vue'
 import BulkImport from './BulkImport.vue'
 import Quiz from './Quiz.vue'
@@ -35,9 +36,10 @@ const modal = ref(''), dialog = ref(null), modalError = ref(''), ready = ref(fal
 const saving = ref(false), audioError = ref('')
 const voiceAvailability=ref({male:false,female:false,device:false})
 const audio = makeAudioFeedback(message=>{audioError.value=message},available=>{voiceAvailability.value=available})
-const audioStatus = computed(() => audioError.value || (voiceAvailability.value.device
-  ? 'عند غياب المقاطع المسجلة، يُستخدم الصوت العربي المحلي المثبّت على جهازك.'
-  : 'يمكنك تفعيل التعليق بتثبيت صوت عربي من إعدادات الجهاز إذا كان المتصفح يدعمه.'))
+const audioStatus = computed(() => audioError.value || (voiceAvailability.value.bundled
+  ? 'مقاطع التعليق العربي المرفقة تعمل دون اتصال.'
+  : voiceAvailability.value.device ? 'يمكنك اختيار صوت عربي مثبّت على جهازك.'
+    : 'يمكنك تفعيل التعليق بتثبيت صوت عربي من إعدادات الجهاز إذا كان المتصفح يدعمه.'))
 const editor = ref(null), editorKey = ref(0), libraryForm = ref(null), moveTo = ref('')
 const mathOperation = ref(''), mathNumber = ref(0)
 const selected = ref([]), drag = ref(''), questionSearch = ref(''), questionType = ref('')
@@ -46,7 +48,7 @@ const historySearch = ref(''), historyLibrary = ref(''), historyDate = ref(''), 
 const now = ref(Date.now())
 const library = computed(() => state.libraries.find(l=>l.id===libId.value))
 const result = computed(() => state.results.find(r=>r.id===resultId.value))
-const setup = ref(null)
+const setup = ref(null), setupError=ref(''), participantError=ref(''), freshResult=ref('')
 const system = matchMedia('(prefers-color-scheme: dark)')
 const darkSystem = ref(system.matches)
 const theme = computed(() => state.settings.theme==='system' ? (darkSystem.value?'dark':'light') : state.settings.theme)
@@ -61,14 +63,6 @@ const brandIcon=import.meta.env.BASE_URL+'icon.svg'
 const testing = computed(() => ['quiz','confirm'].includes(page.value))
 const currentPalette = computed(() => palette(theme.value,state.settings))
 const accents = ['#8b7cf6','#43b7a4','#d68b55','#599eee','#d975a4']
-const recent = computed(() => [...state.results].sort((a,b)=>b.ended-a.ended).slice(0,3))
-const overall = computed(() => statistics(state.results))
-const metrics = computed(() => [
-  {label:'المكتبات',value:state.libraries.length,icon:BookOpen,tone:'violet'},
-  {label:'إجمالي الأسئلة',value:state.libraries.reduce((n,l)=>n+l.questions.length,0),icon:FileQuestion,tone:'blue'},
-  {label:'الاختبارات المكتملة',value:state.results.length,icon:ClipboardCheck,tone:'green'},
-  {label:'متوسط النتائج',value:state.results.length ? overall.value.average+'٪' : '—',icon:Target,tone:'orange'}
-])
 const filteredLibraries = computed(() => state.libraries.filter(l=>contains(l.name+' '+l.description,libSearch.value))
   .sort((a,b)=>libSort.value==='name'?a.name.localeCompare(b.name,'ar'):libSort.value==='size'?b.questions.length-a.questions.length:b.updated-a.updated))
 const isMath = computed(()=>library.value?.id===mathLibraryId)
@@ -97,6 +91,13 @@ watch(available,questions=>{
   if (typeof form.size==='number' && form.size>questions.length) form.size='all'
   if (form.custom>questions.length) form.custom=Math.max(1,questions.length)
 })
+const requestedCount=computed(()=>{
+  const form=setup.value
+  if (!form || form.size==='all') return available.value.length
+  return Number(form.size==='custom'?form.custom:form.size)
+})
+watch(()=>setup.value?.name,value=>{if (value?.trim()) participantError.value=''})
+watch([available,requestedCount],()=>{setupError.value=''})
 const participants = computed(() => [...state.participants].sort((a,b)=>a.name.localeCompare(b.name,'ar')))
 const activeAnswered = computed(() => state.active?.questions.filter(q=>answered(state.active.answers[q.id])).length || 0)
 let interval, toastTimer
@@ -259,6 +260,7 @@ function moveQuestions() {
   target.updated=Date.now(); changed(); selected.value=[]; close()
 }
 function configure(ids=[],retry=null,wrong=false,subset=null) {
+  setupError.value=participantError.value=''
   const questions=retry?.questions.filter((_,i)=>!wrong || retry.rows[i].state==='wrong')
   setup.value={name:retry?.name || '',image:retry?.avatar || '',ids:retry?.libraries || ids, size:'all', custom:1,
     seconds:retry?.seconds || 0, questionType:'', mathSelection:{},
@@ -273,10 +275,16 @@ function chooseParticipant(item) {
 }
 function begin() {
   const form=setup.value
-  const limit=form.size==='all'?available.value.length:Number(form.size==='custom'?form.custom:form.size)
+  const limit=requestedCount.value
   const seconds=Number(form.seconds)
-  if (!form.name.trim() || !Number.isInteger(limit) || limit<1 || limit>available.value.length || !Number.isInteger(seconds) || seconds<0 || seconds>90) {
-    toast('أدخل اسم المتسابق وراجع عدد الأسئلة والمدة.'); return
+  if (!form.name?.trim()) {
+    participantError.value='اختر متسابقًا محفوظًا أو أضف اسم متسابق جديد.'
+    nextTick(()=>document.getElementById('setup-participant')?.focus())
+    return
+  }
+  if (!Number.isInteger(limit) || limit<1 || limit>available.value.length || !Number.isInteger(seconds) || seconds<0 || seconds>90) {
+    setupError.value='راجع عدد الأسئلة والمهلة قبل البدء.'
+    return
   }
   if (state.active && !confirm('استبدال الاختبار الجاري؟')) return
   const title=form.retry?.title || form.subset?.title || form.ids.map(key=>state.libraries.find(l=>l.id===key)?.name).filter(Boolean).join(' + ')
@@ -306,19 +314,27 @@ function submit() {
   if (!run) return
   const previous=state.results.find(r=>r.id===run.id)
   const graded=previous || grade(run)
-  if (!previous) state.results.unshift(graded)
-  state.active=null; close(); if (!previous) finishSound(graded,true); showResult(run.id)
+  if (!previous) { captureReward(graded); state.results.unshift(graded) }
+  state.active=null; close(); if (!previous) finishSound(graded,true); showResult(run.id,!previous)
 }
 function requestSubmit() {
   if (handleDeadline()) return
   if (state.active.options.confirm) { pauseQuestionClock(state.active); go('confirm') }
   else submit()
 }
-function showResult(key) { resultId.value=key; go('result') }
+function captureReward(graded) {
+  graded.reward=state.settings.reward
+  graded.rewardText=state.settings.rewardText
+}
+function showResult(key,animate=false) { freshResult.value=animate?key:''; resultId.value=key; go('result') }
 function manualGrade(index,correct) {
   const pending=summary(result.value).pending
   result.value.rows[index]={state:correct?'correct':'wrong',points:correct?result.value.questions[index].points:0}
-  if (pending && !summary(result.value).pending) finishSound(result.value)
+  if (pending && !summary(result.value).pending) {
+    captureReward(result.value)
+    freshResult.value=result.value.id
+    finishSound(result.value)
+  }
 }
 function clearResult(item) {
   if (confirm('حذف نتيجة '+item.name+'؟')) state.results=state.results.filter(r=>r.id!==item.id)
@@ -359,7 +375,9 @@ async function selectBackup(event) {
         return Number.isFinite(value) && value>=0 && value<=seconds*1000?[[q.id,value]]:[]
       }))
       const expired=Object.fromEntries(questions.filter(q=>run.expired?.[q.id]===true).map(q=>[q.id,true]))
-      return {...run,questions,answers,avatar:safeImage(run.avatar),options:cleanSettings(run.options),
+      const reward=['confetti','wheel','stars','none'].includes(run.reward)?run.reward:undefined
+      const rewardText=typeof run.rewardText==='string'?run.rewardText.slice(0,120):undefined
+      return {...run,questions,answers,reward,rewardText,avatar:safeImage(run.avatar),options:cleanSettings(run.options),
         seconds,questionTime,expired,questionDeadline:seconds && Number.isFinite(run.questionDeadline)?Math.max(0,run.questionDeadline):0}
     }
     const results=raw.results.map(r=>validateRun(r,true))
@@ -379,6 +397,9 @@ function cleanSettings(input) {
   settings.coffeeShade=Math.min(100,Math.max(0,settings.coffeeShade))
   if (!['list','grid'].includes(settings.reviewLayout)) settings.reviewLayout=preferences.reviewLayout
   settings.font=Math.min(125,Math.max(90,settings.font))
+  settings.reward=['confetti','wheel','stars','none'].includes(input?.reward)
+    ? input.reward : input?.celebrate===false ? 'none' : 'confetti'
+  settings.rewardText=settings.rewardText.slice(0,120)
   Object.assign(settings,audioSettings(input))
   return settings
 }
@@ -478,34 +499,10 @@ onUnmounted(()=>{clearInterval(interval);clearTimeout(toastTimer);system.removeE
       <Transition name="page-content" mode="out-in">
       <div :key="page" class="page-stage">
       <div v-if="!ready" class="loading" role="status">جارٍ تحميل بياناتك…</div>
-      <template v-else-if="page==='home'">
-        <section class="hero">
-          <div class="hero-content">
-            <span class="hero-tag"><Sparkles :size="15"/> مساحة اختباراتك الشخصية</span>
-            <h1>اختبر معلوماتك،<br><span>وطوّر مستواك.</span></h1>
-            <p>أنشئ اختباراتك، راجع أخطاءك، وتابع تقدّمك في مكان واحد.</p>
-            <div class="row wrap"><button class="primary" @click="configure()"><Play :size="19"/> بدء اختبار جديد</button><button class="hero-secondary" @click="go('libraries')"><BookOpen :size="19"/> مكتباتي</button></div>
-          </div>
-          <div class="hero-art" aria-hidden="true"><img src="./assets/hero.webp" alt=""></div>
-        </section>
-        <section v-if="state.active" class="panel row between wrap resume"><div><strong>اختبار غير مكتمل</strong><p class="muted">{{state.active.title}} · {{state.active.name}}</p></div><button class="primary" @click="go('quiz')">استكمال الاختبار <ArrowLeft :size="17"/></button></section>
-        <section class="section">
-          <div class="section-title row between"><h2>نظرة عامة</h2><ChartNoAxesColumnIncreasing :size="21"/></div>
-          <div class="stats-grid"><article v-for="metric in metrics" :key="metric.label" class="panel metric"><span class="icon-box" :class="metric.tone"><component :is="metric.icon" :size="20"/></span><span>{{metric.label}}</span><strong>{{metric.value}}</strong></article></div>
-        </section>
-        <div class="home-grid section">
-          <section class="panel home-panel">
-            <div class="row between wrap"><div class="row"><span class="icon-box violet"><BookOpen :size="19"/></span><h2>مكتباتي</h2></div><button class="text-button" @click="go('libraries')">عرض المكتبات <ArrowLeft :size="16"/></button></div>
-            <div v-if="!state.libraries.length" class="empty"><span class="empty-art"><BookOpenText :size="35"/><Sparkles :size="15"/></span><h3>مكتبتك الأولى تبدأ هنا</h3><p>اجمع أسئلتك في مكتبة خاصة وابدأ اختبارك الأول.</p><button class="primary" @click="editLibrary()"><Plus :size="17"/> أنشئ مكتبتك الأولى</button></div>
-            <div v-else class="home-list"><button v-for="l in filteredLibraries.slice(0,3)" :key="l.id" @click="openLibrary(l.id)"><BookOpen :size="17"/><strong>{{l.name}}</strong><small>{{l.questions.length}} سؤال</small></button></div>
-          </section>
-          <section class="panel home-panel">
-            <div class="row between wrap"><div class="row"><span class="icon-box blue"><History :size="19"/></span><h2>آخر الاختبارات</h2></div><button class="text-button" @click="go('history')">عرض السجل <ArrowLeft :size="16"/></button></div>
-            <div v-if="!state.results.length" class="empty"><span class="empty-art blue"><ClipboardCheck :size="35"/><Sparkles :size="15"/></span><h3>لا توجد اختبارات مكتملة</h3><p>ستظهر أحدث نتائجك هنا بعد تسليم أول اختبار.</p></div>
-            <div v-else class="home-list"><button v-for="r in recent" :key="r.id" @click="showResult(r.id)"><ClipboardCheck :size="17"/><strong>{{r.name}} <small>{{date(r.ended)}}</small></strong><span>{{summary(r).percent}}٪</span></button></div>
-          </section>
-        </div>
-      </template>
+      <HomeDashboard v-else-if="page==='home'" :libraries="state.libraries" :results="state.results"
+        :participants="state.participants" :active="state.active" @start="configure()" @libraries="go('libraries')"
+        @resume="go('quiz')" @open-library="openLibrary" @result="showResult($event)"
+        @history="go('history')" @create-library="editLibrary()"/>
 
       <template v-else-if="page==='libraries'">
         <div class="page-title row between wrap"><div><h1>مكتباتي</h1><p class="muted">أنشئ مكتباتك الخاصة ونظّم أسئلتك.</p></div><div class="row wrap"><label class="button"><Upload :size="17"/> استيراد مكتبة <input class="sr-only" type="file" accept=".json" @change="importLibraries"></label><button class="primary" @click="editLibrary()"><Plus :size="17"/> إنشاء مكتبة</button></div></div>
@@ -540,7 +537,7 @@ onUnmounted(()=>{clearInterval(interval);clearTimeout(toastTimer);system.removeE
         <GeneralQuestionTable v-if="library.id===generalLibraryId && filteredQuestions.length" :rows="filteredQuestions"
           :total="library.questions.length" v-model:selected="selected" @edit="editQuestion" @duplicate="duplicateQuestion"
           @remove="deleteQuestions([$event])" @reorder="reorder"/>
-        <div v-else class="stack">
+        <div v-else class="stack" :class="{'math-question-grid':isMath && mathNumber}">
           <article v-for="({q,i},index) in filteredQuestions" :key="q.id" class="panel row question-row wrap" @dragover.prevent @drop.prevent="reorder(drag,i);drag=''">
             <span class="drag" draggable="true" title="اسحب لترتيب السؤال" @dragstart="drag=q.id;$event.dataTransfer.setData('text/plain',q.id)" @dragend="drag=''"><GripVertical :size="18"/></span>
             <input v-model="selected" type="checkbox" :aria-label="'تحديد سؤال '+(i+1)" :value="q.id">
@@ -555,10 +552,14 @@ onUnmounted(()=>{clearInterval(interval);clearTimeout(toastTimer);system.removeE
       <template v-else-if="page==='setup' && setup">
         <div class="page-title"><h1>إعداد الاختبار</h1><p class="muted">اختر الأسئلة والطريقة التي تريد الاختبار بها.</p></div>
         <div v-if="state.active" class="panel row between wrap"><strong>لديك اختبار غير مكتمل</strong><button @click="go('quiz')">استكمال الاختبار</button></div>
-        <form class="stack" @submit.prevent="begin">
+        <form class="stack" novalidate @submit.prevent="begin">
           <div class="setup-grid setup-columns">
             <div class="stack">
-              <section class="panel stack"><h2>المتسابق</h2><ParticipantPicker :form="setup" :participants="participants" @choose="chooseParticipant"/></section>
+              <section id="setup-participant" class="panel stack" tabindex="-1" aria-labelledby="setup-participant-title">
+                <h2 id="setup-participant-title">المتسابق</h2>
+                <ParticipantPicker :form="setup" :participants="participants" @choose="chooseParticipant"/>
+                <p v-if="participantError" class="error" role="alert">{{participantError}}</p>
+              </section>
               <section class="panel stack">
                 <h2>اختر المكتبات</h2>
                 <p v-if="setup.retry">{{setup.retry.title}} · إعادة الاختبار</p>
@@ -584,13 +585,18 @@ onUnmounted(()=>{clearInterval(interval);clearTimeout(toastTimer);system.removeE
               </section>
             </div>
           </div>
-          <button class="primary align-start" :disabled="!available.length" type="submit"><Play :size="17"/> ابدأ الاختبار</button>
+          <div class="panel row wrap between setup-summary">
+            <p v-if="setupError" class="error" role="alert">{{setupError}}</p>
+            <p v-else-if="requestedCount>0"><strong>{{requestedCount}} سؤال</strong><span v-if="setup.seconds" class="muted"> · {{setup.seconds}} ثانية لكل سؤال</span></p>
+            <p v-else class="muted">{{available.length?'حدّد عدد الأسئلة التي تريدها.':'اختر مكتبة فيها أسئلة متاحة للبدء.'}}</p>
+            <button class="primary" :disabled="!available.length" type="submit"><Play :size="17"/> ابدأ الاختبار</button>
+          </div>
         </form>
       </template>
 
       <Quiz v-else-if="page==='quiz' && state.active" :run="state.active" :now="now" @answer="answer" @move="move" @mark="mark" @submit="requestSubmit" @exit="showModal('exit')"/>
       <ConfirmRun v-else-if="page==='confirm' && state.active" :run="state.active" :answered-count="activeAnswered" :now="now" @back="go('quiz')" @submit="submit"/>
-      <Result v-else-if="page==='result' && result" :result="result" :settings="state.settings" @retry="configure([],result,$event)" @go="go" @grade="manualGrade" @layout="state.settings.reviewLayout=$event"/>
+      <Result v-else-if="page==='result' && result" :result="result" :settings="state.settings" :fresh="freshResult===result.id" @retry="configure([],result,$event)" @go="go" @grade="manualGrade" @layout="state.settings.reviewLayout=$event"/>
 
       <template v-else-if="page==='history'">
         <div class="page-title row between wrap"><div><h1>سجل الاختبارات</h1><p class="muted">راجع نتائجك وتابع تقدّمك.</p></div><button :disabled="!history.length" @click="exportResults"><Download :size="17"/> تصدير النتائج</button></div>
@@ -634,7 +640,7 @@ onUnmounted(()=>{clearInterval(interval);clearTimeout(toastTimer);system.removeE
       <QuestionEditor v-if="modal==='question'" :key="editorKey" :initial="editor" @save="saveQuestion" @close="close"/>
       <BulkImport v-if="modal==='bulk'" :existing="library.questions" @import="addQuestions"/>
       <form v-if="modal==='move'" class="stack" @submit.prevent="moveQuestions"><label>المكتبة الوجهة<select v-model="moveTo" required><option value="" disabled>اختر مكتبة</option><option v-for="l in state.libraries.filter(l=>l.id!==libId)" :key="l.id" :value="l.id">{{l.name}}</option></select></label><button class="primary" type="submit">تأكيد النقل</button></form>
-      <div v-if="modal==='exit' && state.active" class="stack"><p>{{state.active.options.autosave?'يمكنك استكمال الاختبار من الرئيسية. سيستمر المؤقت إن كان مفعّلًا.':'الحفظ التلقائي متوقف. ستُفقد المحاولة إذا أغلقت الصفحة.'}}</p><div class="row wrap"><button class="primary" @click="close();go('home')">الخروج إلى الرئيسية</button><button @click="close">متابعة الاختبار</button></div></div>
+      <div v-if="modal==='exit' && state.active" class="stack"><p>{{state.active.options.autosave?'يمكنك استكمال الاختبار من الرئيسية.'+(state.active.seconds?' سيتوقف مؤقت السؤال عند الخروج.':state.active.deadline?' سيستمر المؤقت الإجمالي.':''):'الحفظ التلقائي متوقف. ستُفقد المحاولة إذا أغلقت الصفحة.'}}</p><div class="row wrap"><button class="primary" @click="close();go('home')">الخروج إلى الرئيسية</button><button @click="close">متابعة الاختبار</button></div></div>
       <div v-if="modal==='backup'" class="stack"><p>{{backup.libraries.length}} مكتبة · {{backup.results.length}} نتيجة</p><label class="check"><input v-model="restoreMode" type="radio" value="merge">دمج البيانات مع الاحتفاظ بالإعدادات الحالية</label><label class="check"><input v-model="restoreMode" type="radio" value="replace">استبدال البيانات والإعدادات</label><button class="primary" @click="restore">تأكيد الاستيراد</button></div>
     </dialog>
   </div>

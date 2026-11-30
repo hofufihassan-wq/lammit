@@ -140,6 +140,7 @@ test('score feedback awaits manual grading and emits once on completion', async 
   await panel.getByRole('checkbox',{name:'صوت الأزرار',exact:true}).uncheck()
   await panel.getByRole('checkbox',{name:'صوت الانتقال',exact:true}).uncheck()
   await panel.getByRole('checkbox',{name:'صوت انتهاء الاختبار',exact:true}).uncheck()
+  await panel.getByRole('checkbox',{name:'تشغيل الصوت البشري',exact:true}).uncheck()
   await nav.getByRole('button',{name:'مكتباتي',exact:true}).click()
   await page.getByRole('button',{name:'إنشاء مكتبة',exact:true}).click()
   await page.getByLabel('اسم المكتبة').fill('مكتبة التصحيح')
@@ -165,4 +166,33 @@ test('score feedback awaits manual grading and emits once on completion', async 
   await expect(page.getByText('أوه! خلنا نجرب من جديد.')).toBeVisible()
   await page.getByRole('button',{name:'اعتماد كإجابة خاطئة'}).click()
   expect(await starts()).toBe(1)
+})
+
+test('pre-recorded Arabic previews play offline without browser speech voices',async({page,context})=>{
+  await page.addInitScript(()=>{
+    const processStart=AudioBufferSourceNode.prototype.start
+    window.voicePreviews=[]
+    AudioBufferSourceNode.prototype.start=function(...args) {
+      window.voicePreviews.push(this.buffer.duration)
+      return processStart.apply(this,args)
+    }
+    Object.defineProperty(window,'speechSynthesis',{value:new EventTarget(),configurable:true})
+  })
+  await page.goto('/')
+  await page.evaluate(async()=>{
+    await navigator.serviceWorker.ready
+    if (!navigator.serviceWorker.controller) {
+      await new Promise(resolve=>navigator.serviceWorker.addEventListener('controllerchange',resolve,{once:true}))
+    }
+  })
+  await context.setOffline(true)
+  await page.reload()
+  const panel=await settings(page)
+  await panel.getByRole('checkbox',{name:'تشغيل الصوت',exact:true}).check()
+  await panel.getByRole('button',{name:'جرّب صوت رجل',exact:true}).click()
+  await expect.poll(()=>page.evaluate(()=>window.voicePreviews.length)).toBe(1)
+  await panel.getByRole('button',{name:'جرّب صوت امرأة',exact:true}).click()
+  await expect.poll(()=>page.evaluate(()=>window.voicePreviews.length)).toBe(2)
+  const clips=await page.evaluate(()=>window.voicePreviews)
+  expect(clips.every(duration=>duration>.6)).toBeTruthy()
 })

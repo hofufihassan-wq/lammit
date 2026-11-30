@@ -1,7 +1,8 @@
-import { generalLibraryId, inMathFolder, mathLibraryId, mathOperations, tableNumbers } from './library-folders.js'
+import { generalLibraryId, mathLibraryId, mathOperations, questionFolder, tableNumbers } from './library-folders.js'
 import { generalQuestions } from './starter-general-questions.js'
 
 const types = new Set(['choice','boolean','text'])
+const operations = [...mathOperations.map(item=>item.id),'other']
 const truthPattern = [true,false,true,false,false,true,false,true,true,false]
 const generalCatalog = new Map(generalQuestions.map(([text,...answers],index) => [text,{answers,index}]))
 const ltr = value => `\u2066${value}\u2069`
@@ -73,12 +74,29 @@ export function filterQuestionsByType(questions,type,libraryId) {
   })
 }
 
+export function mathTables(selection) {
+  const tables=selection?.tablesByOperation
+  if (tables && typeof tables==='object' && !Array.isArray(tables)) {
+    return Object.fromEntries(operations.filter(operation=>Array.isArray(tables[operation])).map(operation=>[
+      operation,operation==='other' ? [] : tableNumbers.filter(number=>tables[operation].includes(number))
+    ]))
+  }
+  const {operation,number}=selection || {}
+  if (!operations.includes(operation)) return {}
+  return {[operation]:operation!=='other' && tableNumbers.includes(number) ? [number] : []}
+}
+
 export function quizLibraryQuestions(library,form={}) {
   let questions=library?.questions || []
-  const {operation,number}=form.mathSelection || {}
-  if (library?.id===mathLibraryId && (operation==='other' || mathOperations.some(item=>item.id===operation))) {
-    const table=tableNumbers.includes(number) ? number : null
-    questions=questions.filter(question=>inMathFolder(question,operation,table))
+  if (library?.id===mathLibraryId) {
+    const tables=mathTables(form.mathSelection)
+    if (Object.keys(tables).length) {
+      questions=questions.filter(question=>{
+        const folder=questionFolder(question)
+        const selected=tables[folder?.operation || 'other']
+        return selected && (!selected.length || selected.includes(folder?.number))
+      })
+    }
   }
   return filterQuestionsByType(questions,form.questionType ?? form.options?.questionType,library?.id)
 }

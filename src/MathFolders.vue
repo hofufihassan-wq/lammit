@@ -39,6 +39,7 @@ const count=(operation,number)=>arabicNumber.format(props.questions.filter(q=>in
 .folder-label small {font-weight:500;color:var(--muted)}
 .folder-arrow {color:var(--accent-text);transition:transform .18s ease}
 .math-folder:hover .folder-arrow {transform:translateX(-3px)}
+@media(min-width:1180px){.numbers-grid {grid-template-columns:repeat(5,minmax(0,1fr))}}
 @media(max-width:900px){.numbers-grid {grid-template-columns:repeat(3,minmax(0,1fr))}}
 @media(max-width:680px){.folders-grid {grid-template-columns:repeat(2,minmax(0,1fr))}.math-folder {min-height:74px;padding:.65rem;gap:.5rem}.folder-icon {width:2.35rem;height:2.35rem}}
 @media(max-width:360px){.folders-grid:not(.numbers-grid){grid-template-columns:1fr}.numbers-grid .folder-arrow{display:none}}

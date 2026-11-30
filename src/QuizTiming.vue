@@ -1,5 +1,5 @@
 <script setup>
-import { useId, watch } from 'vue'
+import { useId } from 'vue'
 import { ListOrdered, Timer } from '@lucide/vue'
 
 const props = defineProps({
@@ -11,14 +11,11 @@ const sliderId = useId()
 const radioName = useId()
 const counts = [
   {value:'all',label:'جميع الأسئلة'},
-  ...[10,20,30,50].map(value=>({value,label:value+' سؤال'})),
+  ...[5,10,20,30,50].map(value=>({value,label:value+' سؤال'})),
   {value:'custom',label:'عدد مخصص'}
 ]
 const secondsMax = 90
 const countDisabled = value => typeof value==='number' ? value>props.available : value==='custom' && !props.available
-watch(()=>props.available, number=>{
-  if (typeof props.form.size==='number' && props.form.size>number) props.form.size='all'
-})
 </script>
 
 <template>
@@ -31,7 +28,7 @@ watch(()=>props.available, number=>{
       <fieldset class="timing-counts" :aria-labelledby="headingId">
         <label v-for="count in counts" :key="count.value" class="timing-count">
           <input v-model="form.size" :name="radioName" type="radio" :value="count.value" :disabled="countDisabled(count.value)">
-          <span>{{count.label}}</span>
+          <span>{{count.label}}</span><small v-if="count.value==='all'" class="muted">{{available}} متاح</small>
         </label>
       </fieldset>
       <label v-if="form.size==='custom'">العدد المخصص

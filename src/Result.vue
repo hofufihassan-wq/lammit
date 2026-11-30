@@ -1,17 +1,21 @@
 <script setup>
 import { computed, ref, watch } from 'vue'
-import { ArrowLeft, CheckCircle2, CircleX, ClipboardList, Clock3, Grid3X3, List, Printer, RotateCcw, Trophy } from '@lucide/vue'
+import { ArrowLeft, CheckCircle2, CircleX, ClipboardList, Clock3, Grid3X3, List, Printer, RotateCcw, Trophy, Star } from '@lucide/vue'
+import RewardWheel from './RewardWheel.vue'
 import { feedback, feedbackTier } from './audio-policy'
 import { correctAnswer, date, displayAnswer, duration, statuses, summary } from './model'
 
-const props = defineProps({result:Object,settings:Object})
+const props = defineProps({result:Object,settings:Object,fresh:Boolean})
 const emit = defineEmits(['retry','go','grade','layout'])
 const filter = ref('')
 watch(() => props.result.id, () => { filter.value='' })
 
 const totals = computed(() => summary(props.result))
 const perfect = computed(() => totals.value.possible > 0 && totals.value.correct === props.result.questions.length)
-const celebrate = computed(() => perfect.value && props.settings.celebrate && props.settings.effects && props.settings.motion && props.result.options.effects)
+const reward = computed(()=>props.settings.reward || (props.settings.celebrate?'confetti':'none'))
+const celebrate = computed(() => props.fresh && perfect.value && decoration.value!=='none' && props.settings.effects && props.settings.motion && props.result.options.effects)
+const rewardText = computed(()=>props.result.rewardText ?? props.settings.rewardText)
+const decoration = computed(()=>props.result.reward || reward.value)
 const score = computed(() => Number(totals.value.points.toFixed(2)))
 const reviewLayout = computed(() => props.settings.reviewLayout==='grid' ? 'grid' : 'list')
 const rows = computed(() => props.result.questions.flatMap((q,i) => {
@@ -36,7 +40,7 @@ const print = () => window.print()
 <template>
   <div class="stack result">
     <section class="panel result-hero" :class="{'perfect-score':perfect}">
-      <div v-if="celebrate" :key="result.id" class="confetti" aria-hidden="true">
+      <div v-if="celebrate && decoration==='confetti'" :key="result.id" class="confetti" aria-hidden="true">
         <i v-for="(style,i) in confettiPieces" :key="i" :style="style"></i>
       </div>
       <div class="result-identity stack">
@@ -49,6 +53,12 @@ const print = () => window.print()
         <p class="result-message">
           {{totals.pending ? 'توجد إجابات تنتظر التصحيح اليدوي.' : feedback[feedbackTier(totals)]?.phrase || 'كل مراجعة فرصة لتثبيت ما تعلّمته.'}}
         </p>
+        <RewardWheel v-if="perfect && decoration==='wheel'" :text="rewardText" :animate="celebrate"/>
+        <div v-else-if="perfect && decoration==='stars'" class="reward-stars row" :class="{sparkle:celebrate}" role="status">
+          <Star v-for="n in 3" :key="n" :size="n===2?26:19" aria-hidden="true"/>
+          <strong>{{rewardText || 'مكافأة الدرجة الكاملة'}}</strong>
+        </div>
+        <p v-else-if="perfect && decoration==='confetti' && rewardText" class="reward-text">{{rewardText}}</p>
       </div>
       <div class="result-score">
         <div v-if="settings.charts" class="score-ring" :style="{'--ring':`conic-gradient(var(--accent) ${totals.percent}%, var(--field) 0)`}"><strong>{{totals.percent}}٪</strong></div>
@@ -277,4 +287,11 @@ const print = () => window.print()
 @media(prefers-reduced-motion:reduce) {
   .confetti {display:none}
 }
+ .reward-stars {flex-wrap:wrap;color:var(--warn)}
+.reward-stars svg {fill:currentColor}
+.reward-stars.sparkle svg {animation:star-pop .58s cubic-bezier(.2,.8,.2,1) both}
+.reward-stars.sparkle svg:nth-child(2) {animation-delay:.12s}
+.reward-stars.sparkle svg:nth-child(3) {animation-delay:.24s}
+.reward-text,.reward-stars strong {overflow-wrap:anywhere}
+@keyframes star-pop {from {transform:translateY(7px) scale(.2);opacity:0} to {transform:translateY(0) scale(1);opacity:1}}
 </style>

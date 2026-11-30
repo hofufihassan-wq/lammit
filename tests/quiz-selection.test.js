@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
-import { filterQuestionsByType, selectedQuizQuestions } from '../src/quiz-selection.js'
+import { filterQuestionsByType, mathTables, selectedQuizQuestions } from '../src/quiz-selection.js'
 import { starterLibraries } from '../src/starter-libraries.js'
 import { correctAnswer, grade, valid } from '../src/model.js'
 import { questionFolder } from '../src/library-folders.js'
@@ -19,6 +19,31 @@ test('selection retains library order and applies all, one operation, or one tab
   assert.equal(table[9].accepted[0],'20')
   assert.equal(selectedQuizQuestions([math,general],{ids:[general.id,math.id,general.id],mathSelection:{operation:'multiply',number:2}}).length,110)
   assert.equal(selectedQuizQuestions([math,general],{ids:['missing']}).length,0)
+})
+
+test('combines independent tables across operations once and keeps canonical order',()=>{
+  const mathSelection={tablesByOperation:{subtract:[10,1,10],multiply:[3,1,3],add:[]}}
+  const questions=selected(mathSelection)
+  assert.deepEqual(mathTables(mathSelection),{multiply:[1,3],add:[],subtract:[1,10]})
+  assert.equal(questions.length,140)
+  assert.equal(new Set(questions.map(q=>q.id)).size,140)
+  assert.deepEqual([...new Set(questions.map(q=>questionFolder(q).operation))],['multiply','add','subtract'])
+  const folders=operation=>new Set(questions.map(questionFolder).filter(q=>q.operation===operation).map(q=>q.number))
+  assert.deepEqual(folders('multiply'),new Set([1,3]))
+  assert.equal(folders('add').size,10)
+  assert.deepEqual(folders('subtract'),new Set([1,10]))
+  assert.equal(selected(mathSelection,'boolean').length,140)
+  assert.equal(selected({tablesByOperation:{}}).length,300)
+  assert.equal(selected({operation:'add',number:2,tablesByOperation:{}}).length,300)
+})
+
+test('explicit other-question selection keeps unfiled math separate from operations',()=>{
+  const extra={...math.questions[0],id:'math-extra',text:'قدّر الناتج',accepted:['10']}
+  const augmented={...math,questions:[...math.questions,extra]}
+  const questions=selectedQuizQuestions([augmented],{ids:[math.id],mathSelection:{tablesByOperation:{other:[],add:[7]}}})
+  assert.equal(questions.length,11)
+  assert.equal(questions.at(-1),extra)
+  assert.equal(questions.slice(0,-1).every(q=>questionFolder(q).operation==='add' && questionFolder(q).number===7),true)
 })
 
 test('math choices have exactly one correct answer and three unique stable distractors',()=>{

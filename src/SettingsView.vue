@@ -1,8 +1,8 @@
 <script setup>
 import { computed, ref } from 'vue'
 import {
-  ChartNoAxesCombined, Check, ChevronLeft, Coffee, DatabaseBackup, LayoutGrid,
-  List, Mic, Monitor, Moon, Palette, Play, RotateCcw, Settings2, SlidersHorizontal, Sun, Volume2, VolumeX
+  ChartNoAxesCombined, Check, ChevronLeft, CircleDot, CircleOff, Coffee, DatabaseBackup, Gift, LayoutGrid,
+  List, Mic, Monitor, Moon, Palette, PartyPopper, Play, RotateCcw, Settings2, SlidersHorizontal, Star, Sun, Volume2, VolumeX
 } from '@lucide/vue'
 import audioSources from './assets/audio/effects/SOURCES.md?url&no-inline'
 import QuizOptions from './QuizOptions.vue'
@@ -59,12 +59,17 @@ const resultsOptions = [
   { key:'explanations',label:'عرض شرح الإجابات' },
   { key:'charts',label:'عرض الرسوم البيانية' },
   { key:'duration',label:'عرض الوقت المستغرق' },
-  { key:'celebrate',label:'الاحتفال بالدرجة الكاملة' },
   { key:'review',label:'عرض مراجعة الإجابات' }
 ]
 const layoutOptions = [
   { id:'list', title:'قائمة عمودية', icon:List },
   { id:'grid', title:'شبكة أعمدة', icon:LayoutGrid }
+]
+const rewards = [
+  { id:'confetti', title:'قصاصات احتفالية', icon:PartyPopper },
+  { id:'wheel', title:'عجلة المكافأة', icon:CircleDot },
+  { id:'stars', title:'نجوم احتفالية', icon:Star },
+  { id:'none', title:'بدون احتفال', icon:CircleOff }
 ]
 const selectedSection = ref('appearance')
 const content = ref(null)
@@ -158,7 +163,7 @@ const clickSection = key => {
           </header>
           <SettingSwitch v-model="settings.sound" class="settings-audio-master" label="تشغيل الصوت"/>
           <p v-if="!settings.sound" class="settings-audio-note muted"><VolumeX :size="17" aria-hidden="true"/> شغّل الصوت لتسمع المعاينات والأصوات في الاختبار.</p>
-          <a class="audio-source-link" :href="audioSources" target="_blank" rel="noopener noreferrer">مصادر المؤثرات وتراخيصها</a>
+          <a class="audio-source-link" :href="audioSources" target="_blank" rel="noopener noreferrer">مصادر الأصوات وتراخيصها</a>
           <p v-if="audioStatus" role="status" class="settings-audio-note muted">{{ audioStatus }}</p>
           <div class="settings-audio-group">
             <h3><Mic :size="17" aria-hidden="true"/> الصوت البشري</h3>
@@ -227,6 +232,21 @@ const clickSection = key => {
               </button>
             </div>
           </div>
+          <fieldset class="settings-reward">
+            <legend><Gift :size="17" aria-hidden="true"/> مكافأة الدرجة الكاملة</legend>
+            <p class="muted">اختر الاحتفال الذي يظهر عند إحراز ١٠٠٪.</p>
+            <div class="settings-reward-options">
+              <label v-for="reward in rewards" :key="reward.id" class="settings-reward-option">
+                <input v-model="settings.reward" :value="reward.id" type="radio" name="perfect-score-reward">
+                <component :is="reward.icon" :size="20" aria-hidden="true"/>
+                <span>{{ reward.title }}</span>
+              </label>
+            </div>
+            <label v-if="settings.reward!=='none'" class="settings-reward-text">
+              المكافأة (اختياري)
+              <input v-model="settings.rewardText" type="text" maxlength="120" placeholder="مثال: اختيار النشاط القادم">
+            </label>
+          </fieldset>
         </section>
 
         <section class="settings-panel panel" aria-labelledby="settings-heading-backup">
@@ -283,7 +303,7 @@ const clickSection = key => {
 .settings-theme-mini i:last-child {width:58%;opacity:.52}
 .settings-theme-name {display:flex;align-items:center;justify-content:space-between;gap:.2rem;padding-inline:.14rem;font-size:.87rem;min-height:1.18rem}
 .settings-color-grid,.settings-range-grid,.settings-switch-grid,.settings-layout-options {display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:.5rem}
-.settings-color,.settings-range,.settings-audio-master,.settings-audio-group,.settings-review-layout {
+.settings-color,.settings-range,.settings-audio-master,.settings-audio-group,.settings-review-layout,.settings-reward {
   padding:.65rem .75rem;background:var(--field);border:1px solid var(--border);border-radius:12px;min-width:0;
 }
 .settings-color {display:flex;align-items:center;justify-content:space-between;gap:.38rem;min-height:3.6rem}
@@ -318,6 +338,22 @@ const clickSection = key => {
 .settings-sample-grid button {gap:.32rem;padding-inline:.4rem;background:var(--card);flex-wrap:wrap}
 .settings-sample-grid small {flex-basis:100%;font-size:.74rem}
 .settings-layout-options button {padding-inline:.4rem}
+.settings-reward {display:grid;gap:.65rem;margin:0}
+.settings-reward legend {display:flex;align-items:center;gap:.4rem;color:var(--accent-text);font-size:.94rem;font-weight:800}
+.settings-reward p {font-size:.88rem}
+.settings-reward-options {display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:.45rem}
+.settings-reward-option {
+  position:relative;display:grid;justify-items:center;align-content:center;gap:.32rem;min-height:4.3rem;padding:.45rem .3rem;
+  border:1px solid var(--border);border-radius:10px;background:var(--card);cursor:pointer;text-align:center;font-size:.82rem;
+}
+.settings-reward-option input {position:absolute;inset-block-start:.4rem;inset-inline-start:.4rem;width:.85rem;height:.85rem;margin:0}
+.settings-reward-option svg {color:var(--muted)}
+.settings-reward-option:hover,.settings-reward-option:has(input:checked) {border-color:var(--accent)}
+.settings-reward-option:has(input:checked) {background:color-mix(in srgb,var(--accent) 12%,var(--card));color:var(--accent-text)}
+.settings-reward-option:has(input:checked) svg {color:inherit}
+.settings-reward-option:has(input:focus-visible) {outline:2px solid var(--accent);outline-offset:3px}
+.settings-reward-text {font-size:.89rem}
+.settings-reward-text input {background:var(--card)}
 @media(max-width:850px) {
   .settings-layout {grid-template-columns:minmax(0,1fr);gap:.75rem}
   .settings-sections {position:static;grid-template-columns:repeat(5,minmax(0,1fr))}
@@ -333,6 +369,7 @@ const clickSection = key => {
   .settings-theme-grid {grid-template-columns:repeat(2,minmax(0,1fr))}
   .settings-color-grid,.settings-range-grid,.settings-switch-grid {grid-template-columns:1fr}
   .settings-sample-grid {grid-template-columns:repeat(2,minmax(0,1fr))}
+  .settings-reward-options {grid-template-columns:repeat(2,minmax(0,1fr))}
   .settings-reset-audio {margin-inline-start:0}
 }
 .audio-source-link {color:var(--accent-text);font-size:.88rem;justify-self:start}

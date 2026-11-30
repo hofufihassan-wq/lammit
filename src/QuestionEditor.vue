@@ -1,5 +1,5 @@
 <script setup>
-import { computed, ref } from 'vue'
+import { computed, ref, useId } from 'vue'
 import { Eye, ImagePlus, Keyboard, Plus, Save, Sparkles, Trash2 } from '@lucide/vue'
 import { suggestArithmeticExplanation } from './arithmetic'
 import { choice, copy, labels, question, valid } from './model'
@@ -12,6 +12,7 @@ const preview = ref(false)
 const error = ref('')
 const promptInput = ref(null)
 const keypadOpen = ref(false)
+const noteId = useId()
 const suggestion = computed(() => suggestArithmeticExplanation(form.value.text))
 const digits = [...'١٢٣٤٥٦٧٨٩٠']
 const symbols = [
@@ -131,7 +132,7 @@ function commit(again) {
     </fieldset>
 
     <section class="editor-section stack" aria-label="الشرح والملاحظات">
-      <label>شرح الإجابة<textarea v-model="form.explanation" rows="2" placeholder="يظهر للمتسابق بعد التسليم" /></label>
+      <label>شرح الإجابة<textarea v-model="form.explanation" class="editor-writing" dir="auto" rows="2" placeholder="يظهر للمتسابق بعد التسليم" /></label>
       <div v-if="suggestion" class="editor-suggestion">
         <Sparkles :size="19" aria-hidden="true"/>
         <div>
@@ -140,7 +141,10 @@ function commit(again) {
         </div>
         <button v-if="form.explanation!==suggestion" type="button" @click="form.explanation=suggestion">استخدم الاقتراح</button>
       </div>
-      <label>ملاحظة خاصة<input v-model="form.note"></label>
+      <div class="editor-note">
+        <label :for="noteId">ملاحظة خاصة</label>
+        <textarea :id="noteId" v-model="form.note" class="editor-writing" dir="auto" rows="4" placeholder="اكتب ملاحظتك هنا" />
+      </div>
     </section>
 
     <p v-if="error" class="error" role="alert">{{error}}</p>
@@ -182,6 +186,9 @@ function commit(again) {
 .editor-suggestion > svg {color:var(--accent-text);flex:none;margin-top:.12rem}
 .editor-suggestion > div {flex:1;min-width:0}
 .editor-suggestion button {min-height:36px;font-size:.9rem;padding:.38rem .62rem}
+.editor-note {display:grid;gap:.4rem}
+.editor-writing {font-family:Tajawal,system-ui,Tahoma,sans-serif;font-size:max(16px,1.0625rem);font-weight:400;line-height:1.65;text-align:start;unicode-bidi:plaintext}
+.editor-writing::placeholder {color:var(--muted);opacity:1}
 .editor-actions {display:flex;flex-wrap:wrap;gap:.55rem;border-top:1px solid var(--border);padding-top:.85rem}
 @media(max-width:520px) {
   .editor-options:not(.boolean-options),.editor-checks {grid-template-columns:minmax(0,1fr)}

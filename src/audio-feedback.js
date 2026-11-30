@@ -28,7 +28,8 @@ export function makeAudioFeedback(onError,onVoices=()=>{}) {
     try { local=selectDeviceVoices(synth?.getVoices() || []) }
     catch { local={} }
     onVoices({male:recordedVoices.male || Boolean(local.male),
-      female:recordedVoices.female || Boolean(local.female),device:Boolean(local.device)})
+      female:recordedVoices.female || Boolean(local.female),device:Boolean(local.device),
+      bundled:recordedVoices.male && recordedVoices.female})
   }
   function start() {
     refreshVoices()
@@ -38,9 +39,9 @@ export function makeAudioFeedback(onError,onVoices=()=>{}) {
     synth?.removeEventListener?.('voiceschanged',refreshVoices)
     player.stop()
   }
-  function voiceTrack(voice,tier,allowFallback=false) {
+  function voiceTrack(voice,tier) {
     const url=voiceUrl(voice,tier)
-    const match=local[voice] || (allowFallback ? local.device : null)
+    const match=local[voice]
     return {kind:'voice',url,speak:!url && match ? volume=>deviceSpeech(match,feedback[tier].phrase,volume):undefined}
   }
   function configure(next) {
@@ -80,7 +81,7 @@ export function makeAudioFeedback(onError,onVoices=()=>{}) {
     const tracks=finish && settings.finish?[{...effectTrack('finish'),option:'finish'}]:[]
     if (entry) {
       tracks.push(...entry.effects.map(effectTrack))
-      if (settings.voiceEnabled) tracks.push(voiceTrack(settings.voice,tier,true))
+      if (settings.voiceEnabled) tracks.push(voiceTrack(settings.voice,tier))
     }
     void player.play(entry?'result':'finish',tracks)
   }

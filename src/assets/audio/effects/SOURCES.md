@@ -25,3 +25,11 @@
 | `encouragement.mp3` | `MUSCStngr_VictoryMallet_OS_01.ogg` |
 
 [صفحة المجموعة الأصلية](https://developers.meta.com/vr/downloads/package/oculus-audio-pack-1/) · [نسخة Meta Open Sound المستخدمة](https://github.com/facebookincubator/Meta-open-sound/tree/514c926efecdb3c7812bf00eedf8e5c8d61dd681/corpora/oculus-audio-pack) · [إشعار النسب](https://github.com/facebookincubator/Meta-open-sound/blob/514c926efecdb3c7812bf00eedf8e5c8d61dd681/corpora/oculus-audio-pack/ATTRIBUTION.md)
+
+## التعليق العربي المرفق
+
+وُلّدت مقاطع نتائج المسابقات مسبقًا بواسطة **sherpa-onnx 1.12.28** من نموذجَي **OpenVoiceOS** ‏`phoonnx_ar-SA_miro_espeak_V2` (صوت رجولي) و`phoonnx_ar-SA_dii_espeak` (صوت نسائي)، باستخدام الأوزان المنشورة مع Sherpa-ONNX. عُدّل تشكيل النص وعلامات الوقف، وثُبّت مستوى المقاطع ثم رُمّزت إلى MP3. يُشغّل الموقع الملفات محليًا.
+
+تخضع مقاطع التعليق المولّدة في مجلد `voices/` لترخيص [CC BY-NC-SA 4.0](https://creativecommons.org/licenses/by-nc-sa/4.0/)، وفق ترخيص النموذجين. حقوق هذه المقاطع منفصلة عن تراخيص المؤثرات أعلاه.
+
+[نموذج Miro V2 ومصدره](https://huggingface.co/OpenVoiceOS/phoonnx_ar-SA_miro_espeak_V2) · [نموذج Dii ومصدره](https://huggingface.co/OpenVoiceOS/phoonnx_ar-SA_dii_espeak) · [أوزان Sherpa-ONNX](https://github.com/k2-fsa/sherpa-onnx/releases/tag/tts-models) · [توضيح الترخيص من المؤلف](https://github.com/k2-fsa/sherpa-onnx/pull/2480)

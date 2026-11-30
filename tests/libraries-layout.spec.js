@@ -7,6 +7,7 @@ async function open(page,name) {
   await library.getByRole('button',{name:'إدارة الأسئلة'}).click()
 }
 test('math folders retain ten questions per table and general knowledge opens as a responsive table',async({page})=>{
+  await page.setViewportSize({width:1280,height:800})
   await page.goto('/')
   await open(page,'الرياضيات')
   for (const title of ['جدول الضرب','جدول الجمع','جدول الطرح']) {
@@ -17,6 +18,12 @@ test('math folders retain ten questions per table and general knowledge opens as
   await expect(page.locator('.numbers-grid .math-folder')).toHaveCount(10)
   await page.locator('.numbers-grid').getByRole('button',{name:/^جدول ١\s/}).click()
   await expect(page.locator('.question-row')).toHaveCount(10)
+  const columns=()=>page.locator('.math-question-grid').evaluate(grid=>getComputedStyle(grid).gridTemplateColumns.split(' ').length)
+  expect(await columns()).toBe(5)
+  await page.setViewportSize({width:1050,height:800})
+  expect(await columns()).toBe(4)
+  await page.setViewportSize({width:390,height:800})
+  expect(await columns()).toBe(2)
   await expect(page.locator('.question-row').first()).toContainText('1 × 1')
   await expect(page.locator('.question-row').last()).toContainText('1 × 10')
   await page.locator('.question-row').first().getByRole('button',{name:'نسخ السؤال'}).click()
