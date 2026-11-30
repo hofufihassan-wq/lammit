@@ -1,17 +1,19 @@
+import { defaultCoffee, defaultDark, defaultLight } from './appearance.js'
+
 export const id = () => crypto.randomUUID()
 export const copy = value => JSON.parse(JSON.stringify(value))
 export const labels = { boolean: 'صح أو خطأ', choice: 'اختيار من متعدد', text: 'إجابة كتابية' }
 export const statuses = { correct:'صحيحة', wrong:'خاطئة', blank:'متروكة', pending:'بانتظار التصحيح' }
 export const flags = {
   shuffle:'خلط الأسئلة', shuffleOptions:'خلط الخيارات', back:'السماح بالرجوع', skip:'السماح بالتخطي',
-  edit:'السماح بتعديل الإجابة', mark:'علامة المراجعة', map:'خريطة الأسئلة', progress:'شريط التقدم',
+  edit:'السماح بتعديل الإجابة', mark:'علامة المراجعة', map:'خريطة الأسئلة', progress:'مخطط التقدم بجانب الاسم',
   count:'عداد الأسئلة', clock:'إظهار المؤقت', autosave:'الحفظ التلقائي', confirm:'تأكيد التسليم', effects:'المؤثرات البصرية'
 }
 export const preferences = {
-  theme:'dark', font:100, motion:true, effects:true, shuffle:false, shuffleOptions:false,
+  theme:'dark', darkAccent:defaultDark, lightAccent:defaultLight, coffeeShade:defaultCoffee, font:100, motion:true, effects:true, shuffle:false, shuffleOptions:false,
   back:true, skip:true, edit:true, mark:true, map:true, progress:true, count:true, clock:true,
-  autosave:true, confirm:true, sound:false, click:false, transition:true, finish:true, volume:35,
-  explanations:true, charts:true, duration:true, celebrate:true, review:true
+  autosave:true, confirm:true, sound:false, click:false, transition:true, finish:true, scoreSound:true, volume:35,
+  explanations:true, charts:true, duration:true, celebrate:true, review:true, reviewLayout:'list'
 }
 export const choice = (text = '') => ({ id:id(), text, image:'' })
 export function question(type = 'choice') {
@@ -64,7 +66,10 @@ export function summary(result) {
   let points = 0
   result.rows.forEach(row => { counts[row.state]++; points += row.points })
   const possible = result.questions.reduce((sum,q) => sum + q.points, 0)
-  return { ...counts, points, possible, percent:possible ? Math.round(100 * points / possible) : 0 }
+  const percent=possible && points>0
+    ? points>=possible ? 100 : Math.max(1,Math.min(99,Math.round(100 * points / possible)))
+    : 0
+  return { ...counts, points, possible, percent }
 }
 export const displayAnswer = (q,value) => q.type === 'text' ? value : q.options.find(o => o.id === value)?.text || (value ? 'خيار مصوّر' : '')
 export const correctAnswer = q => q.type === 'text' ? q.accepted.filter(Boolean).join(' / ') : displayAnswer(q,q.correct)

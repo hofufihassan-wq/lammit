@@ -1,53 +1,279 @@
 <script setup>
 import { computed, ref, watch } from 'vue'
-import { ArrowLeft, Printer, RotateCcw, Trophy } from '@lucide/vue'
+import { ArrowLeft, CheckCircle2, CircleX, ClipboardList, Clock3, Grid3X3, List, Printer, RotateCcw, Trophy } from '@lucide/vue'
 import { correctAnswer, date, displayAnswer, duration, statuses, summary } from './model'
+
 const props = defineProps({result:Object,settings:Object})
-const emit = defineEmits(['retry','go','grade'])
+const emit = defineEmits(['retry','go','grade','layout'])
 const filter = ref('')
-watch(() => props.result.id,() => filter.value='')
+watch(() => props.result.id, () => { filter.value='' })
+
 const totals = computed(() => summary(props.result))
-const rows = computed(() => props.result.questions.map((q,i) => ({q,i,row:props.result.rows[i]})).filter(x => !filter.value || x.row.state===filter.value))
-const segments = computed(() => {
-  const n=props.result.questions.length
-  const a=100*totals.value.correct/n
-  const b=a+100*totals.value.wrong/n
-  const c=b+100*totals.value.blank/n
-  return `conic-gradient(var(--good) 0 ${a}%,var(--bad) ${a}% ${b}%,var(--warn) ${b}% ${c}%,var(--muted) ${c}% 100%)`
-})
+const perfect = computed(() => totals.value.possible > 0 && totals.value.correct === props.result.questions.length)
+const celebrate = computed(() => perfect.value && props.settings.celebrate && props.settings.effects && props.settings.motion && props.result.options.effects)
+const score = computed(() => Number(totals.value.points.toFixed(2)))
+const reviewLayout = computed(() => props.settings.reviewLayout==='grid' ? 'grid' : 'list')
+const rows = computed(() => props.result.questions.flatMap((q,i) => {
+  const row = props.result.rows[i]
+  if (!props.settings.review && row.state!=='pending') return []
+  if (props.settings.review && filter.value && row.state!==filter.value) return []
+  return [{q,i,row}]
+}))
+const distribution = computed(() => Object.entries(statuses).map(([key,label]) => ({
+  key, label, count:totals.value[key], fraction:100*totals.value[key]/props.result.questions.length
+})))
+const confettiPieces = Array.from({length:28}, (_, i) => ({
+  '--offset': `${(11 + i*53) % 98}%`,
+  '--drift': `${(i%7-3)*2.1}rem`,
+  '--spin': `${180+i%5*90}deg`,
+  '--delay': `${i%9*37}ms`,
+  '--piece-color': ['var(--accent)','var(--accent-text)','var(--good)','var(--warn)','var(--bad)'][i%5]
+}))
 const print = () => window.print()
 </script>
+
 <template>
   <div class="stack result">
-    <section class="panel result-hero" :class="{celebrate:settings.celebrate && settings.effects && result.options.effects && totals.percent>=80 && !totals.pending}">
-      <div class="stack"><div class="icon-box"><Trophy/></div><h1>نتيجة الاختبار</h1><p>{{result.name}} · {{result.title}}</p><p class="muted">{{date(result.ended)}}</p>
-        <h2>{{totals.points.toFixed(2).replace(/\.?0+$/,'')}} من {{totals.possible}}</h2>
-        <p>{{totals.pending ? 'توجد إجابات تنتظر التصحيح اليدوي.' : totals.percent>=80 ? 'أداء رائع! واصل التقدّم.' : 'كل مراجعة فرصة لتثبيت ما تعلّمته.'}}</p>
+    <section class="panel result-hero" :class="{'perfect-score':perfect}">
+      <div v-if="celebrate" :key="result.id" class="confetti" aria-hidden="true">
+        <i v-for="(style,i) in confettiPieces" :key="i" :style="style"></i>
       </div>
-      <div v-if="settings.charts" class="score-ring" :style="{'--ring':`conic-gradient(var(--accent) ${totals.percent}%, var(--field) 0)`}"><strong>{{totals.percent}}٪</strong></div><strong v-else class="score-text">{{totals.percent}}٪</strong>
+      <div class="result-identity stack">
+        <div class="result-trophy"><Trophy :size="27"/></div>
+        <div class="stack compact">
+          <h1>نتيجة الاختبار</h1>
+          <p class="result-participant">{{result.name}} · {{result.title}}</p>
+          <p class="muted">{{date(result.ended)}}</p>
+        </div>
+        <p class="result-message">
+          {{totals.pending ? 'توجد إجابات تنتظر التصحيح اليدوي.' : perfect ? 'أحسنت! حققت الدرجة الكاملة.' : totals.percent>=80 ? 'أداء رائع! واصل التقدّم.' : 'كل مراجعة فرصة لتثبيت ما تعلّمته.'}}
+        </p>
+      </div>
+      <div class="result-score">
+        <div v-if="settings.charts" class="score-ring" :style="{'--ring':`conic-gradient(var(--accent) ${totals.percent}%, var(--field) 0)`}"><strong>{{totals.percent}}٪</strong></div>
+        <strong v-else class="score-text">{{totals.percent}}٪</strong>
+        <bdi class="muted">{{score}} من {{totals.possible}}</bdi>
+      </div>
     </section>
-    <div class="stats-grid">
-      <div class="panel metric correct"><span>صحيحة</span><strong>{{totals.correct}}</strong></div>
-      <div class="panel metric wrong"><span>خاطئة</span><strong>{{totals.wrong}}</strong></div>
-      <div class="panel metric blank"><span>متروكة</span><strong>{{totals.blank}}</strong></div>
-      <div v-if="settings.duration" class="panel metric"><span>الوقت المستغرق</span><strong><bdi>{{duration(result.elapsed)}}</bdi></strong></div>
+
+    <div class="result-metrics">
+      <div class="panel metric correct"><span class="metric-icon"><CheckCircle2 :size="20"/></span><span>صحيحة</span><strong>{{totals.correct}}</strong></div>
+      <div class="panel metric wrong"><span class="metric-icon"><CircleX :size="20"/></span><span>خاطئة</span><strong>{{totals.wrong}}</strong></div>
+      <div class="panel metric blank"><span class="metric-icon"><ClipboardList :size="20"/></span><span>متروكة</span><strong>{{totals.blank}}</strong></div>
+      <div v-if="totals.pending" class="panel metric pending"><span class="metric-icon"><ClipboardList :size="20"/></span><span>بانتظار التصحيح</span><strong>{{totals.pending}}</strong></div>
+      <div v-if="settings.duration" class="panel metric"><span class="metric-icon"><Clock3 :size="20"/></span><span>الوقت المستغرق</span><strong><bdi>{{duration(result.elapsed)}}</bdi></strong></div>
     </div>
-    <section v-if="settings.charts" class="panel row wrap distribution">
-      <div class="pie" :style="{background:segments}" role="img" :aria-label="'توزيع الإجابات: '+totals.correct+' صحيحة، '+totals.wrong+' خاطئة، '+totals.blank+' متروكة، '+totals.pending+' بانتظار التصحيح'"></div>
-      <div class="stack compact"><h2>توزيع الإجابات</h2><span v-for="(label,key) in statuses" :key="key" class="legend-item" :class="key"><i/>{{label}} · {{totals[key]}}</span></div>
+
+    <section v-if="settings.charts" class="panel stack distribution">
+      <h2>توزيع الإجابات</h2>
+      <div class="distribution-bar" aria-hidden="true">
+        <span v-for="segment in distribution" :key="segment.key" :class="segment.key" :style="{width:segment.fraction+'%'}"></span>
+      </div>
+      <div class="row wrap">
+        <span v-for="segment in distribution" :key="segment.key" class="legend-item" :class="segment.key"><i/>{{segment.label}} · {{segment.count}}</span>
+      </div>
     </section>
+
     <section v-if="settings.review || totals.pending" class="stack">
-      <div class="row between wrap"><h2>مراجعة الإجابات</h2><label v-if="settings.review">عرض<select v-model="filter"><option value="">كل الأسئلة</option><option v-for="(label,key) in statuses" :key="key" :value="key">{{label}}</option></select></label></div>
-      <article v-for="{q,i,row} in rows.filter(x=>settings.review || x.row.state==='pending')" :key="q.id" class="panel stack review-row" :class="row.state">
-        <div class="row between wrap"><h3>{{i+1}}. {{q.text}}</h3><span class="pill">{{statuses[row.state]}} · {{row.points}} / {{q.points}}</span></div>
-        <img v-if="q.image" class="question-image" :src="q.image" alt="صورة السؤال">
-        <ul v-if="q.options.length"><li v-for="o in q.options" :key="o.id">{{o.text}}<img v-if="o.image" class="attachment" :src="o.image" alt="صورة الخيار"></li></ul>
-        <div>إجابة المتسابق: {{displayAnswer(q,result.answers[q.id]) || '—'}}</div>
-        <div v-if="correctAnswer(q)">الإجابة الصحيحة: {{correctAnswer(q)}}</div>
-        <p v-if="settings.explanations && q.explanation" class="muted">{{q.explanation}}</p>
-        <div v-if="q.manual && result.answers[q.id]?.trim()" class="row wrap"><button @click="emit('grade',i,true)">اعتماد كإجابة صحيحة</button><button @click="emit('grade',i,false)">اعتماد كإجابة خاطئة</button></div>
-      </article>
+      <div class="review-heading">
+        <h2>مراجعة الإجابات</h2>
+        <div v-if="settings.review" class="review-controls">
+          <select v-model="filter" aria-label="تصفية الإجابات"><option value="">كل الأسئلة</option><option v-for="(label,key) in statuses" :key="key" :value="key">{{label}}</option></select>
+          <div class="layout-selector" role="group" aria-label="طريقة عرض المراجعة">
+            <button :aria-pressed="reviewLayout==='list'" @click="emit('layout','list')"><List :size="17"/> قائمة</button>
+            <button :aria-pressed="reviewLayout==='grid'" @click="emit('layout','grid')"><Grid3X3 :size="17"/> جدول</button>
+          </div>
+        </div>
+      </div>
+      <div v-if="rows.length" class="review-cards" :class="{'grid-layout':reviewLayout==='grid'}">
+        <article v-for="{q,i,row} in rows" :key="q.id" class="panel review-row" :class="row.state">
+          <header class="review-card-heading">
+            <bdi class="review-index">{{i+1}}</bdi>
+            <h3 dir="auto">{{q.text}}</h3>
+          </header>
+          <div class="review-status"><span class="pill">{{statuses[row.state]}}</span><bdi class="muted">{{row.points}} / {{q.points}}</bdi></div>
+          <img v-if="q.image" class="question-image" :src="q.image" alt="صورة السؤال">
+          <ul v-if="q.options.length" class="review-options"><li v-for="o in q.options" :key="o.id">{{o.text}}<img v-if="o.image" class="attachment" :src="o.image" alt="صورة الخيار"></li></ul>
+          <dl class="review-answers">
+            <div><dt>إجابة المتسابق</dt><dd dir="auto">{{displayAnswer(q,result.answers[q.id]) || '—'}}</dd></div>
+            <div v-if="correctAnswer(q)"><dt>الإجابة الصحيحة</dt><dd dir="auto">{{correctAnswer(q)}}</dd></div>
+          </dl>
+          <p v-if="settings.explanations && q.explanation" class="muted review-explanation">{{q.explanation}}</p>
+          <div v-if="q.manual && result.answers[q.id]?.trim()" class="row wrap"><button @click="emit('grade',i,true)">اعتماد كإجابة صحيحة</button><button @click="emit('grade',i,false)">اعتماد كإجابة خاطئة</button></div>
+        </article>
+      </div>
+      <p v-else class="panel muted">لا توجد إجابات بهذه الحالة.</p>
     </section>
     <div class="row wrap result-actions"><button class="primary" @click="emit('retry',false)"><RotateCcw :size="17"/> إعادة الاختبار</button><button :disabled="!totals.wrong" @click="emit('retry',true)">اختبار الأسئلة الخاطئة</button><button @click="print"><Printer :size="17"/> طباعة النتيجة</button><button @click="emit('go','history')">سجل الاختبارات</button><button @click="emit('go','home')">الرئيسية <ArrowLeft :size="17"/></button></div>
   </div>
 </template>
+
+<style scoped>
+.result-hero {
+  position:relative;
+  isolation:isolate;
+  overflow:hidden;
+  justify-content:space-between;
+  padding:clamp(1.3rem,4vw,3rem);
+  background:radial-gradient(ellipse at 12% 50%, color-mix(in srgb,var(--accent) 21%,transparent),transparent 62%),var(--card);
+  border-color:color-mix(in srgb,var(--accent) 38%,var(--border));
+}
+.result-identity {flex:1 1 15rem}
+.result-participant {font-weight:700;font-size:1.1rem}
+.result-trophy {
+  display:grid;
+  width:3.15rem;
+  aspect-ratio:1;
+  place-items:center;
+  border-radius:1rem;
+  color:var(--accent-text);
+  background:color-mix(in srgb,var(--accent) 17%,var(--card));
+}
+.perfect-score .result-trophy {
+  color:var(--good);
+  background:color-mix(in srgb,var(--good) 14%,var(--card));
+}
+.result-score {
+  display:grid;
+  gap:.65rem;
+  justify-items:center;
+  margin-inline:clamp(0rem,4vw,2rem);
+  font-weight:700;
+}
+.result-score .score-ring {box-shadow:0 0 0 .5rem color-mix(in srgb,var(--accent) 9%,transparent)}
+.result-message {color:var(--accent-text);font-weight:700}
+.result-metrics {
+  display:grid;
+  grid-template-columns:repeat(auto-fit,minmax(min(100%,11rem),1fr));
+  gap:.65rem;
+}
+.result-metrics .metric {grid-template-columns:minmax(0,1fr) auto}
+.metric .metric-icon {
+  display:grid;
+  place-items:center;
+  grid-column:2;
+  grid-row:1/3;
+  width:2.4rem;
+  aspect-ratio:1;
+  border-radius:.75rem;
+  background:color-mix(in srgb,var(--status,var(--accent)) 14%,var(--card));
+  color:var(--status,var(--accent-text));
+}
+.distribution {gap:.65rem}
+.distribution-bar {display:flex;overflow:hidden;height:.7rem;border-radius:999px;background:var(--field)}
+.distribution-bar span {flex:none;background:var(--status)}
+.review-heading,.review-controls {
+  display:flex;
+  flex-wrap:wrap;
+  align-items:center;
+  gap:.65rem;
+  min-width:0;
+}
+.review-heading {justify-content:space-between}
+.review-controls select {width:auto;flex:1 1 auto}
+.layout-selector {display:flex;align-items:center;gap:.25rem}
+.layout-selector button {padding-inline:.65rem;white-space:nowrap}
+.layout-selector button[aria-pressed=true] {
+  color:var(--accent-text);
+  border-color:var(--accent);
+  background:color-mix(in srgb,var(--accent) 12%,var(--card));
+}
+.review-cards {display:grid;gap:.85rem;grid-template-columns:minmax(0,1fr);align-items:start}
+.review-cards.grid-layout {grid-template-columns:repeat(3,minmax(0,1fr));align-items:stretch}
+.review-row {display:grid;gap:.7rem;align-content:start}
+.review-card-heading {display:flex;align-items:start;gap:.6rem}
+.review-index {
+  display:grid;
+  place-items:center;
+  min-width:1.8rem;
+  min-height:1.8rem;
+  flex:none;
+  padding:.12rem .3rem;
+  border-radius:.5rem;
+  background:var(--field);
+  color:var(--muted);
+  font-weight:700;
+}
+.review-card-heading h3 {padding-block:.2rem}
+.review-status {display:flex;flex-wrap:wrap;align-items:center;gap:.5rem;font-size:.9rem}
+.review-status .pill {padding:.2rem .55rem;max-width:100%;white-space:normal}
+.review-options {
+  display:flex;
+  flex-wrap:wrap;
+  gap:.35rem .7rem;
+  margin:0;
+  padding:0;
+  list-style:none;
+}
+.review-options li {
+  border:1px solid var(--border);
+  border-radius:.5rem;
+  padding:.25rem .5rem;
+  max-width:100%;
+  overflow-wrap:anywhere;
+}
+.review-answers {
+  display:grid;
+  grid-template-columns:repeat(auto-fit,minmax(min(100%,10rem),1fr));
+  gap:.55rem;
+  margin:0;
+}
+.review-answers div {
+  overflow-wrap:anywhere;
+  min-width:0;
+  padding:.6rem;
+  border-radius:.65rem;
+  background:var(--field);
+}
+.review-answers dt {font-weight:700;font-size:.9rem;color:var(--muted)}
+.review-answers dd {margin:0;white-space:pre-wrap}
+.review-explanation {white-space:pre-wrap}
+.confetti {pointer-events:none;position:absolute;inset:0;overflow:hidden;z-index:2}
+.confetti i {
+  position:absolute;
+  top:-1.1rem;
+  inset-inline-start:var(--offset);
+  width:.52rem;
+  height:.9rem;
+  border-radius:.12rem;
+  background:var(--piece-color);
+  animation:scatter 1.6s var(--delay) ease-out both;
+}
+.confetti i:nth-child(3n) {border-radius:50%;height:.52rem}
+@keyframes scatter {
+  0% {opacity:0;transform:translate3d(0,-1rem,0)}
+  15% {opacity:.95}
+  74% {opacity:.85}
+  100% {opacity:0;transform:translate3d(var(--drift),19rem,0) rotate(var(--spin))}
+}
+@media(max-width:760px) {
+  .result-metrics {grid-template-columns:repeat(2,minmax(0,1fr))}
+  .review-cards.grid-layout {grid-template-columns:repeat(2,minmax(0,1fr))}
+}
+@media(max-width:540px) {
+  .result-hero {justify-content:center;text-align:center}
+  .result-trophy {justify-self:center}
+  .result-identity {flex-basis:100%}
+  .result-score .score-ring {width:112px}
+  .review-controls {width:100%}
+  .review-cards.grid-layout {gap:.55rem}
+  .grid-layout .review-row {padding:.65rem}
+  .grid-layout .review-card-heading {gap:.35rem}
+  .grid-layout .review-card-heading h3 {font-size:1rem}
+  .grid-layout .review-index {min-width:1.4rem;min-height:1.4rem;font-size:.85rem}
+  .grid-layout .review-row button {padding-inline:.5rem}
+  .metric .metric-icon {width:1.8rem}
+  .metric-icon svg {width:1rem}
+}
+@media(max-width:359px) {
+  .review-cards.grid-layout {grid-template-columns:minmax(0,1fr)}
+}
+@media print {
+  .result-hero {background:var(--card)}
+  .confetti,.review-controls {display:none}
+  .review-cards.grid-layout {grid-template-columns:minmax(0,1fr)}
+}
+@media(prefers-reduced-motion:reduce) {
+  .confetti {display:none}
+}
+</style>

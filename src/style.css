@@ -198,3 +198,10 @@ progress::-webkit-progress-value {background:var(--accent);transition:width .25s
   nav {gap:.2rem}
   nav button {white-space:nowrap;padding-inline:.55rem;font-size:.88rem}
 }
+.theme-button {width:auto;min-width:4.6rem;padding:.47rem .72rem;min-height:38px;border-radius:999px;color:var(--text);background:var(--card)}
+[data-theme=coffee] .theme-button {background:#fffaf4;border-color:transparent}
+[data-theme=coffee] .topbar {background:color-mix(in srgb,var(--card) 38%,var(--bg))}
+[data-theme=coffee] .panel {box-shadow:0 12px 35px #58351f0d}
+.brand-icon {background:linear-gradient(145deg,color-mix(in srgb,var(--accent) 77%,white),var(--accent));color:var(--primary-ink);box-shadow:0 4px 16px color-mix(in srgb,var(--accent) 32%,transparent)}
+.library-cover {position:relative}
+.library-cover-logo {position:absolute;inset:auto .7rem .65rem auto}

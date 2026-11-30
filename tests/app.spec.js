@@ -1,11 +1,11 @@
 import { expect, test } from '@playwright/test'
 import { readFile } from 'node:fs/promises'
 
-const nav = (page,name) => page.getByRole('navigation').getByRole('button',{name,exact:true})
+const nav = (page,name) => page.getByRole('navigation',{name:'التنقل الرئيسي'}).getByRole('button',{name,exact:true})
 const modal = page => page.getByRole('dialog')
-async function library(page,name,first=false) {
-  if (!first) await nav(page,'مكتباتي').click()
-  await page.getByRole('button',{name:first?'أنشئ مكتبتك الأولى':'إنشاء مكتبة',exact:true}).click()
+async function library(page,name) {
+  await nav(page,'مكتباتي').click()
+  await page.getByRole('button',{name:'إنشاء مكتبة',exact:true}).click()
   await modal(page).getByLabel('اسم المكتبة').fill(name)
   await modal(page).getByRole('button',{name:'حفظ المكتبة'}).click()
   await expect(page.getByRole('heading',{name,exact:true})).toBeVisible()
@@ -24,7 +24,7 @@ async function setup(page, name, libraries) {
 }
 async function submit(page) {
   await page.getByRole('button',{name:'إنهاء الاختبار',exact:true}).click()
-  await modal(page).getByRole('button',{name:'تسليم الاختبار',exact:true}).click()
+  await page.getByRole('button',{name:'تسليم الاختبار',exact:true}).click()
   await expect(page.getByRole('heading',{name:'نتيجة الاختبار'})).toBeVisible()
 }
 
@@ -33,11 +33,11 @@ test('authoring, multi-library run, resume, grading, history, retake and backup'
   page.on('pageerror',error=>errors.push(error.message))
   page.on('dialog',dialog=>dialog.accept())
   await page.goto('/')
-  await library(page,'المكتبة الأولى',true)
+  await library(page,'المكتبة الأولى')
   await expect(page.getByText('تُحفظ بياناتك على هذا الجهاز.')).toBeVisible()
   await page.reload()
   await nav(page,'مكتباتي').click()
-  await page.getByRole('button',{name:'إدارة الأسئلة'}).click()
+  await page.locator('.library-card').filter({hasText:'المكتبة الأولى'}).getByRole('button',{name:'إدارة الأسئلة'}).click()
   await page.getByRole('button',{name:'إضافة سؤال',exact:true}).click()
   await modal(page).getByLabel('نوع السؤال').selectOption('boolean')
   await modal(page).getByLabel('نص السؤال').fill('الشمس نجم')
@@ -139,7 +139,7 @@ test('authoring, multi-library run, resume, grading, history, retake and backup'
 
 test('deadline auto-submits once, manual grading updates the score',async({page})=>{
   await page.goto('/')
-  await library(page,'اختبار المدة',true)
+  await library(page,'اختبار المدة')
   await bulk(page,[{type:'text',question:'إجابة مقالية',manual:true},{type:'text',question:'سؤال آخر',answer:'أ'}])
   await setup(page,'سارة',['اختبار المدة'])
   await page.getByLabel('خلط الأسئلة').check()
@@ -174,14 +174,14 @@ test('production offline and responsive at phone, tablet and laptop widths',asyn
   await expect(page.getByText('تُحفظ بياناتك على هذا الجهاز.')).toBeVisible()
   await page.reload()
   await expect(page.getByRole('heading',{name:/اختبر معلوماتك/})).toBeVisible()
-  await library(page,'مكتبة بدون اتصال',true)
+  await library(page,'مكتبة بدون اتصال')
   await bulk(page,[{type:'boolean',question:'عمل بلا شبكة',answer:'صح'}])
   await expect(page.getByText(/عمل بلا شبكة/)).toBeVisible()
 })
 
 test('Excel and CSV file previews require confirmation',async({page})=>{
   await page.goto('/')
-  await library(page,'مكتبة الاستيراد',true)
+  await library(page,'مكتبة الاستيراد')
   await page.getByRole('button',{name:'إضافة جماعية'}).click()
   await modal(page).getByLabel('الملف',{exact:true}).setInputFiles('tests/fixtures/questions.xlsx')
   await modal(page).getByRole('button',{name:'معاينة الاستيراد'}).click()
@@ -203,12 +203,12 @@ test('concurrent tabs protect persisted work from stale writes',async({page,cont
   await page.goto('/')
   const second=await context.newPage()
   await second.goto('/')
-  await expect(second.getByRole('button',{name:'أنشئ مكتبتك الأولى'})).toBeVisible()
-  await library(page,'محفوظة',true)
+  await expect(second.getByRole('button',{name:/الرياضيات/})).toBeVisible()
+  await library(page,'محفوظة')
   await expect(page.getByText('تُحفظ بياناتك على هذا الجهاز.')).toBeVisible()
   await page.reload()
   await expect(page.getByRole('button',{name:/محفوظة/})).toBeVisible()
-  await library(second,'مسودة تبويب آخر',true)
+  await library(second,'مسودة تبويب آخر')
   await expect(second.getByRole('alert')).toContainText('تغيّرت البيانات في تبويب آخر')
   await second.reload()
   await expect(second.getByRole('button',{name:/محفوظة/})).toBeVisible()
