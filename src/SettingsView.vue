@@ -1,7 +1,7 @@
 <script setup>
 import { computed, ref } from 'vue'
 import {
-  ChartNoAxesCombined, Check, ChevronLeft, Cloud, Coffee, DatabaseBackup, LayoutGrid,
+  ChartNoAxesCombined, Check, ChevronLeft, Coffee, DatabaseBackup, LayoutGrid,
   List, Mic, Monitor, Moon, Palette, Play, RotateCcw, Settings2, SlidersHorizontal, Sun, Volume2, VolumeX
 } from '@lucide/vue'
 import audioSources from './assets/audio/effects/SOURCES.md?url&no-inline'
@@ -22,7 +22,6 @@ const sections = {
   quiz:{title:'الاختبار',icon:SlidersHorizontal},
   audio:{title:'الصوت',icon:Volume2},
   result:{title:'النتائج',icon:ChartNoAxesCombined},
-  sync:{title:'المزامنة',icon:Cloud},
   backup:{title:'النسخ الاحتياطي',icon:DatabaseBackup}
 }
 const themes = [
@@ -165,13 +164,13 @@ const clickSection = key => {
             <h3><Mic :size="17" aria-hidden="true"/> الصوت البشري</h3>
             <SettingSwitch v-model="settings.voiceEnabled" label="تشغيل الصوت البشري"/>
             <div class="settings-voice-grid">
-              <div v-for="voice in voices" :key="voice.id" class="settings-voice-tile" :class="{ selected:settings.voice===voice.id }">
+              <div v-for="voice in (voiceAvailability?.device ? [...voices,{id:'device',label:'صوت الجهاز العربي'}] : voices)" :key="voice.id" class="settings-voice-tile" :class="{ selected:settings.voice===voice.id }">
                 <div>
                   <label class="settings-voice-choice">
                     <input v-model="settings.voice" type="radio" name="narration-voice" :value="voice.id">
                     <span>{{ voice.label }}</span>
                   </label>
-                  <small v-if="!voiceAvailable(voice.id)" class="muted">غير متاح على هذا الجهاز</small>
+                  <small v-if="!voiceAvailable(voice.id)" class="muted">يتطلب صوتًا عربيًا على الجهاز</small>
                 </div>
                 <button type="button" class="settings-preview-voice" :disabled="!settings.sound || !settings.voiceVolume || !voiceAvailable(voice.id)"
                   :aria-label="'جرّب '+voice.label" @click="emit('preview',{kind:'voice',voice:voice.id})">
@@ -228,14 +227,6 @@ const clickSection = key => {
               </button>
             </div>
           </div>
-        </section>
-
-        <section class="settings-panel panel" aria-labelledby="settings-heading-sync">
-          <header class="settings-panel-header">
-            <span class="settings-section-symbol"><Cloud :size="20" aria-hidden="true"/></span>
-            <h2 id="settings-heading-sync" tabindex="-1">المزامنة</h2>
-          </header>
-          <slot name="sync"/>
         </section>
 
         <section class="settings-panel panel" aria-labelledby="settings-heading-backup">
@@ -329,7 +320,7 @@ const clickSection = key => {
 .settings-layout-options button {padding-inline:.4rem}
 @media(max-width:850px) {
   .settings-layout {grid-template-columns:minmax(0,1fr);gap:.75rem}
-  .settings-sections {position:static;grid-template-columns:repeat(6,minmax(0,1fr))}
+  .settings-sections {position:static;grid-template-columns:repeat(5,minmax(0,1fr))}
   .settings-sections button {display:flex;justify-content:center;padding-inline:.3rem;font-size:.85rem}
   .settings-section-arrow {display:none}
 }

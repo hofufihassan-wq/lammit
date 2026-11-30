@@ -7,14 +7,17 @@ const emit = defineEmits(['answer','move','mark','submit','exit'])
 const current = computed(() => props.run.questions[props.run.pos])
 const count = computed(() => props.run.questions.filter(q => answered(props.run.answers[q.id])).length)
 const percent = computed(() => Math.round(100*count.value/props.run.questions.length))
-const remaining = computed(() => Math.max(0,Math.ceil((props.run.deadline-props.now)/1000)))
+const deadline = computed(() => props.run.questionDeadline || props.run.deadline)
+const remaining = computed(() => Math.max(0,Math.ceil((deadline.value-props.now)/1000)))
 const map = ref(false)
+const previousQuestion = computed(() => props.run.questions.findLastIndex((q,i)=>i<props.run.pos && !props.run.expired?.[q.id]))
+const nextQuestion = computed(() => props.run.questions.findIndex((q,i)=>i>props.run.pos && !props.run.expired?.[q.id]))
 const isMarked = id => props.run.options.mark && props.run.marked.includes(id)
 function canMove(index) {
-  if (index < 0 || index >= props.run.questions.length || index === props.run.pos) return false
+  if (index < 0 || index >= props.run.questions.length || index === props.run.pos || props.run.expired?.[props.run.questions[index].id]) return false
   if (index < props.run.pos) return props.run.options.back
-  if (!props.run.options.back && index > props.run.pos+1) return false
-  return props.run.options.skip || props.run.questions.slice(props.run.pos,index).every(q => answered(props.run.answers[q.id]))
+  if (!props.run.options.back && index > nextQuestion.value) return false
+  return props.run.options.skip || props.run.questions.slice(props.run.pos,index).every(q => props.run.expired?.[q.id] || answered(props.run.answers[q.id]))
 }
 function move(i) { if (canMove(i)) { emit('move',i); map.value=false } }
 </script>
@@ -38,7 +41,7 @@ function move(i) { if (canMove(i)) { emit('move',i); map.value=false } }
       </div>
       <div class="quiz-meta">
         <span v-if="run.options.count" class="pill">السؤال {{run.pos+1}} من {{run.questions.length}}</span>
-        <span v-if="run.deadline && run.options.clock" class="pill row"><Clock3 :size="17"/><bdi>{{duration(remaining)}}</bdi></span>
+        <span v-if="deadline && run.options.clock" class="pill row" :aria-label="run.seconds ? 'الوقت المتبقي للسؤال' : 'الوقت المتبقي للاختبار'"><Clock3 :size="17"/><bdi>{{run.seconds ? remaining+' ث' : duration(remaining)}}</bdi></span>
         <button @click="emit('exit')"><LogOut :size="17"/> خروج</button>
       </div>
     </section>
@@ -52,9 +55,9 @@ function move(i) { if (canMove(i)) { emit('move',i); map.value=false } }
           <span class="option-number">{{i+1}}</span>{{o.text}}<img v-if="o.image" class="attachment" :src="o.image" alt="صورة الخيار">
         </button>
         <div class="row wrap">
-          <button v-if="run.options.back" :disabled="!canMove(run.pos-1)" @click="move(run.pos-1)"><ArrowRight :size="17"/> السابق</button>
-          <button v-if="run.pos+1<run.questions.length" class="primary" :disabled="!canMove(run.pos+1)" @click="move(run.pos+1)">التالي <ArrowLeft :size="17"/></button>
-          <button v-if="run.options.skip && run.pos+1<run.questions.length" @click="move(run.pos+1)">تخطي السؤال</button>
+          <button v-if="run.options.back" :disabled="!canMove(previousQuestion)" @click="move(previousQuestion)"><ArrowRight :size="17"/> السابق</button>
+          <button v-if="nextQuestion>=0" class="primary" :disabled="!canMove(nextQuestion)" @click="move(nextQuestion)">التالي <ArrowLeft :size="17"/></button>
+          <button v-if="run.options.skip && nextQuestion>=0" @click="move(nextQuestion)">تخطي السؤال</button>
           <button v-if="run.options.mark" :class="{selected:isMarked(current.id)}" :aria-pressed="isMarked(current.id)" @click="emit('mark')"><Bookmark :size="17"/> مراجعة لاحقًا</button>
         </div>
         <button class="finish-button" @click="emit('submit')"><Send :size="17"/> إنهاء الاختبار</button>

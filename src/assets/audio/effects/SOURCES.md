@@ -1,4 +1,4 @@
-# مصادر المؤثرات الصوتية في اختبرني
+# مصادر المؤثرات الصوتية في المسابقات
 
 ## تصفيق الجمهور
 
@@ -12,7 +12,7 @@
 
 ## بقية المؤثرات
 
-**Oculus Audio Pack 01** by **Oculus VR, LLC**, [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/). ملفات OGG المنشورة في مستودع Meta Open Sound مشتقة من ملفات WAV الأصلية. في اختبرني قُصّت المقاطع وضُبط مستواها وحُوّلت إلى MP3؛ التعديلات الزمنية لا تغيّر مصدرها.
+**Oculus Audio Pack 01** by **Oculus VR, LLC**, [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/). ملفات OGG المنشورة في مستودع Meta Open Sound مشتقة من ملفات WAV الأصلية. في المسابقات قُصّت المقاطع وضُبط مستواها وحُوّلت إلى MP3؛ التعديلات الزمنية لا تغيّر مصدرها.
 
 | ملف التطبيق | تسجيل المصدر |
 | --- | --- |
@@ -21,7 +21,7 @@
 | `finish.mp3` | `UIClick_CasualMusicalConfirm_OS_01.ogg` |
 | `success.mp3` | `MUSCStngr_VictoryPiano_OS_01.ogg` |
 | `surprise.mp3` | `MUSCStngr_LevelUpMallet_OS_01.ogg` |
-| `calm.mp3` | `MUSCStngr_AcousticGuitarPositive_OS_01.ogg` |
-| `encouragement.mp3` | `MUSCStngr_AcousticGuitarPositive_OS_02.ogg` |
+| `calm.mp3` | `MUSCChim_WindChimes_LOOP_01.ogg` |
+| `encouragement.mp3` | `MUSCStngr_VictoryMallet_OS_01.ogg` |
 
 [صفحة المجموعة الأصلية](https://developers.meta.com/vr/downloads/package/oculus-audio-pack-1/) · [نسخة Meta Open Sound المستخدمة](https://github.com/facebookincubator/Meta-open-sound/tree/514c926efecdb3c7812bf00eedf8e5c8d61dd681/corpora/oculus-audio-pack) · [إشعار النسب](https://github.com/facebookincubator/Meta-open-sound/blob/514c926efecdb3c7812bf00eedf8e5c8d61dd681/corpora/oculus-audio-pack/ATTRIBUTION.md)

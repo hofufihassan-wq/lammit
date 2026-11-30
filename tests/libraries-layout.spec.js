@@ -22,7 +22,7 @@ test('math folders retain ten questions per table and general knowledge opens as
   await page.locator('.question-row').first().getByRole('button',{name:'نسخ السؤال'}).click()
   await expect(page.locator('.question-row')).toHaveCount(11)
   await page.getByRole('button',{name:'اختبر هذا الجدول'}).click()
-  await expect(page.getByText('11 سؤال متاح')).toBeVisible()
+  await expect(page.getByText(/11 سؤال متاح/)).toBeVisible()
   await open(page,'الرياضيات')
   await page.getByRole('button',{name:/^جدول الجمع/}).click()
   await page.locator('.numbers-grid').getByRole('button',{name:/^جدول ٢\s/}).click()
@@ -39,6 +39,6 @@ test('math folders retain ten questions per table and general knowledge opens as
   }
   await page.getByRole("textbox",{name:"بحث في الأسئلة"}).fill("عاصمة")
   await expect.poll(()=>table.locator('.question-row').count()).toBeLessThan(100)
-  await expect(page.getByText('تطوير حسن')).toBeVisible()
+  await expect(page.getByText('المطور حسن')).toBeVisible()
   await expect(page.getByText('تُحفظ بياناتك على هذا الجهاز.')).toHaveCount(0)
 })

@@ -43,13 +43,13 @@ export function shuffled(input) {
   }
   return result
 }
-export function createRun({name, avatar, libraries, title, questions, options, limit, minutes}) {
+export function createRun({name, avatar, libraries, title, questions, options, limit, minutes=0, seconds=0}) {
   const started = Date.now()
   const ordered = options.shuffle ? shuffled(questions) : questions
   const snapshot = copy(ordered.slice(0, limit))
   if (options.shuffleOptions) snapshot.forEach(q => { if (q.type === 'choice') q.options = shuffled(q.options) })
   return { id:id(), name, avatar, libraries, title, questions:snapshot, options:copy(options), minutes,
-    started, deadline:minutes ? started + minutes * 60000 : 0, pos:0, answers:{}, locked:{}, marked:[] }
+    started, deadline:minutes ? started + minutes * 60000 : 0, seconds, questionDeadline:seconds ? started + seconds*1000 : 0, questionTime:{}, expired:{}, pos:0, answers:{}, locked:{}, marked:[] }
 }
 export const answered = value => Boolean(value?.trim())
 export function grade(run, now = Date.now()) {

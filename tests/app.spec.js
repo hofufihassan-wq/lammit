@@ -19,8 +19,10 @@ async function bulk(page, rows) {
 async function setup(page, name, libraries) {
   await nav(page,'الرئيسية').click()
   await page.getByRole('button',{name:'بدء اختبار جديد'}).click()
+  const add = page.getByRole('button',{name:'متسابق جديد'})
+  if (await add.count() && !await page.getByLabel('اسم المتسابق',{exact:true}).isVisible()) await add.click()
   await page.getByLabel('اسم المتسابق',{exact:true}).fill(name)
-  for(const library of libraries) await page.getByLabel(new RegExp(library)).check()
+  for(const library of libraries) await page.getByRole('checkbox',{name:library,exact:true}).check()
 }
 async function submit(page) {
   await page.getByRole('button',{name:'إنهاء الاختبار',exact:true}).click()
@@ -143,10 +145,11 @@ test('deadline auto-submits once, manual grading updates the score',async({page}
   await bulk(page,[{type:'text',question:'إجابة مقالية',manual:true},{type:'text',question:'سؤال آخر',answer:'أ'}])
   await setup(page,'سارة',['اختبار المدة'])
   await page.getByLabel('خلط الأسئلة').check()
-  await page.getByLabel('مدة الاختبار').selectOption('custom')
-  await page.getByLabel('الوقت المخصص بالدقائق').fill('0.10')
+  await page.getByRole('slider',{name:'الوقت لكل سؤال بالثواني'}).fill('4')
   await page.getByRole('button',{name:'ابدأ الاختبار',exact:true}).click()
+  await expect(page.locator('.question-card h2')).toBeVisible()
   if (!(await page.getByRole('heading',{name:'إجابة مقالية'}).isVisible())) await page.getByRole('button',{name:'التالي',exact:true}).click()
+  await expect(page.getByRole('heading',{name:'إجابة مقالية'})).toBeVisible()
   await page.getByRole('textbox',{name:'إجابتك'}).fill('إجابة تحتاج إلى مراجعة')
   await expect(page.getByRole('heading',{name:'نتيجة الاختبار'})).toBeVisible({timeout:10000})
   await expect(page.locator('.review-row.pending')).toHaveCount(1)

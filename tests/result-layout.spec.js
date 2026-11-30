@@ -15,11 +15,12 @@ test('quiz progress and review layout stay usable on desktop, tablet and phone',
   await dialog.getByRole('button',{name:'معاينة الاستيراد'}).click()
   await dialog.getByRole('button',{name:/تأكيد استيراد/}).click()
 
+  await nav('الإعدادات').click()
+  await page.getByRole('region',{name:'إعدادات الاختبار الافتراضية'}).getByLabel(/علامة المراجعة|مراجعة لاحقًا/).uncheck()
   await nav('الرئيسية').click()
   await page.getByRole('button',{name:'بدء اختبار جديد'}).click()
   await page.getByLabel('اسم المتسابق',{exact:true}).fill('لطيفة')
-  await page.getByLabel(/مكتبة المراجعة/).check()
-  await page.getByLabel(/علامة المراجعة|مراجعة لاحقًا/).uncheck()
+  await page.getByRole('checkbox',{name:'مكتبة المراجعة',exact:true}).check()
   await page.getByRole('button',{name:'ابدأ الاختبار',exact:true}).click()
 
   const progress = page.getByRole('progressbar',{name:'تقدم الاختبار'})

@@ -1,7 +1,7 @@
 <script setup>
 import { computed, nextTick, onMounted, onUnmounted, reactive, ref, watch } from 'vue'
 import {
-  ArrowDown, ArrowLeft, ArrowRight, ArrowUp, BookOpen, BookOpenText, Coffee, ChartNoAxesColumnIncreasing, ClipboardCheck,
+  ArrowDown, ArrowLeft, ArrowRight, ArrowUp, BookOpen, BookOpenText, Brain, Coffee, ChartNoAxesColumnIncreasing, ClipboardCheck,
   Copy, Download, FileQuestion, GripVertical, History, House, Moon, Pencil, Play, Plus, Search,
   Settings, Sparkles, Sun, Target, Trash2, Upload, X
 } from '@lucide/vue'
@@ -16,25 +16,28 @@ import { arabicNumber, generalLibraryId, inMathFolder, mathLibraryId, mathOperat
 import LibraryIcon from './LibraryIcon.vue'
 import LibraryIconPicker from './LibraryIconPicker.vue'
 import SettingsView from './SettingsView.vue'
-import QuizOptions from './QuizOptions.vue'
-import SyncPanel from './SyncPanel.vue'
+import ParticipantPicker from './ParticipantPicker.vue'
+import QuizLibraryPicker from './QuizLibraryPicker.vue'
+import QuizTiming from './QuizTiming.vue'
+import { filterQuestionsByType, selectedQuizQuestions } from './quiz-selection'
+import { resumeQuestionClock, pauseQuestionClock, advanceQuestionClock, expireQuestion } from './question-clock'
 import { answered, copy, correctAnswer, createRun, date, duration, grade, id, labels, preferences, summary } from './model'
 import { csv, importLibrary, safeImage } from './imports'
 import { download, imageFile, load, save } from './storage'
 import { isHexColor, nextTheme, palette, themeLabels } from './appearance'
-import { effectAvailability, makeAudioFeedback, voiceAvailability } from './audio-feedback'
+import { effectAvailability, makeAudioFeedback } from './audio-feedback'
 import { audioDefaults, audioSettings, feedbackTier } from './audio-policy'
 import { freshLibraries, mergeParticipants, snapshot, starterVersion } from './workspace-data'
-import { useCloudSync } from './use-cloud-sync'
 
 const state = reactive({ starterVersion, libraries:[], results:[], participants:[], settings:{...preferences}, active:null })
 const page = ref('home'), libId = ref(''), resultId = ref('')
 const modal = ref(''), dialog = ref(null), modalError = ref(''), ready = ref(false), notice = ref(''), storageError = ref('')
 const saving = ref(false), audioError = ref('')
-const audio = makeAudioFeedback(message=>{audioError.value=message})
-const audioStatus = computed(() => audioError.value || (!voiceAvailability.male || !voiceAvailability.female
-  ? 'التعليق الصوتي العربي يحتاج ملفات Google المولّدة مسبقًا. المؤثرات المتاحة تعمل بشكل مستقل.'
-  : ''))
+const voiceAvailability=ref({male:false,female:false,device:false})
+const audio = makeAudioFeedback(message=>{audioError.value=message},available=>{voiceAvailability.value=available})
+const audioStatus = computed(() => audioError.value || (voiceAvailability.value.device
+  ? 'عند غياب المقاطع المسجلة، يُستخدم الصوت العربي المحلي المثبّت على جهازك.'
+  : 'يمكنك تفعيل التعليق بتثبيت صوت عربي من إعدادات الجهاز إذا كان المتصفح يدعمه.'))
 const editor = ref(null), editorKey = ref(0), libraryForm = ref(null), moveTo = ref('')
 const mathOperation = ref(''), mathNumber = ref(0)
 const selected = ref([]), drag = ref(''), questionSearch = ref(''), questionType = ref('')
@@ -54,6 +57,7 @@ const nav = [
   { key:'settings', label:'الإعدادات', icon:Settings }
 ]
 const themeIcons = {coffee:Coffee, light:Sun, dark:Moon}
+const brandIcon=import.meta.env.BASE_URL+'icon.svg'
 const testing = computed(() => ['quiz','confirm'].includes(page.value))
 const currentPalette = computed(() => palette(theme.value,state.settings))
 const accents = ['#8b7cf6','#43b7a4','#d68b55','#599eee','#d975a4']
@@ -80,7 +84,19 @@ const history = computed(() => state.results.filter(r=>contains(r.name,historySe
   .sort((a,b)=>historySort.value==='score'?summary(b).percent-summary(a).percent:b.ended-a.ended))
 const historyStats = computed(() => statistics(history.value))
 const trend = computed(() => [...history.value].sort((a,b)=>a.ended-b.ended).slice(-12))
-const available = computed(() => setup.value?.retry?.questions ?? setup.value?.subset?.questions ?? setup.value?.ids.flatMap(key=>state.libraries.find(l=>l.id===key)?.questions || []) ?? [])
+const available = computed(() => {
+  const form=setup.value
+  if (!form) return []
+  if (form.retry) return filterQuestionsByType(form.retry.questions,form.questionType)
+  if (form.subset) return filterQuestionsByType(form.subset.questions,form.questionType,form.ids[0])
+  return selectedQuizQuestions(state.libraries,form)
+})
+watch(available,questions=>{
+  const form=setup.value
+  if (!form) return
+  if (typeof form.size==='number' && form.size>questions.length) form.size='all'
+  if (form.custom>questions.length) form.custom=Math.max(1,questions.length)
+})
 const participants = computed(() => [...state.participants].sort((a,b)=>a.name.localeCompare(b.name,'ar')))
 const activeAnswered = computed(() => state.active?.questions.filter(q=>answered(state.active.answers[q.id])).length || 0)
 let interval, toastTimer
@@ -99,7 +115,7 @@ function saveState() {
   const payload = snapshot(state)
   pendingWrites++
   writing = writing.then(async()=>{
-    try { revision = await save(payload,revision); storageError.value=''; cloud.schedule() }
+    try { revision = await save(payload,revision); storageError.value='' }
     catch (error) {
       storageError.value=error?.code==='STORAGE_CONFLICT' ? error.message : 'تعذّر حفظ البيانات على هذا الجهاز. تحقّق من مساحة التخزين أو صدّر نسخة احتياطية.'
     } finally {
@@ -109,33 +125,6 @@ function saveState() {
   })
 }
 watch(state,persist,{deep:true,flush:'sync'})
-const cloud = useCloudSync({
-  getSnapshot:()=>snapshot(state),
-  pristine:()=>JSON.stringify(snapshot(state))===JSON.stringify({
-    starterVersion,libraries:freshLibraries(),results:[],participants:[],settings:preferences,active:null
-  }),
-  flush:flushStorage,
-  applySnapshot:applyCloudSnapshot
-})
-const {connector,session,status:syncStatus,message:syncMessage,busy:syncBusy,conflict:syncConflict}=cloud
-async function flushStorage() {
-  await Promise.resolve()
-  await writing
-  if (storageError.value) throw new Error(storageError.value)
-}
-async function applyCloudSnapshot(data) {
-  if (data?.starterVersion!==starterVersion || !Array.isArray(data.libraries) || !Array.isArray(data.results) ||
-    !Array.isArray(data.participants) || !data.settings || typeof data.settings!=='object') {
-    throw new Error('صيغة النسخة المشتركة غير مدعومة في هذا الإصدار.')
-  }
-  state.libraries=data.libraries
-  state.results=data.results
-  state.participants=mergeParticipants(data.participants)
-  state.settings=cleanSettings(data.settings)
-  state.active=data.active || null
-  if (['quiz','confirm','result','questions','setup'].includes(page.value)) go('home')
-  await flushStorage()
-}
 function contains(value,query) { return value.toLowerCase().includes(query.trim().toLowerCase()) }
 function statistics(results) {
   const rows = results.map(summary)
@@ -165,6 +154,8 @@ function finishSound(graded,finish=false) {
 }
 function go(key) {
   if (key==='setup') { configure(); return }
+  if (key==='quiz') resumeQuestionClock(state.active)
+  else if (page.value==='quiz') pauseQuestionClock(state.active)
   page.value=key
   window.scrollTo(0,0)
 }
@@ -270,39 +261,41 @@ function moveQuestions() {
 function configure(ids=[],retry=null,wrong=false,subset=null) {
   const questions=retry?.questions.filter((_,i)=>!wrong || retry.rows[i].state==='wrong')
   setup.value={name:retry?.name || '',image:retry?.avatar || '',ids:retry?.libraries || ids, size:'all', custom:1,
-    time:retry?(retry.minutes || 0):0, customTime:5,
-    options:{...(retry?.options || state.settings)},
+    seconds:retry?.seconds || 0, questionType:'', mathSelection:{},
+    options:{...state.settings,shuffle:retry?.options?.shuffle ?? state.settings.shuffle,
+      shuffleOptions:retry?.options?.shuffleOptions ?? state.settings.shuffleOptions},
     retry:retry?{title:retry.title,questions}:null,subset}
-  if (retry && ![0,5,10,15,30,60].includes(retry.minutes)) {setup.value.time='custom'; setup.value.customTime=retry.minutes}
   page.value='setup'; window.scrollTo(0,0)
 }
-function chooseParticipant() {
-  const item=participants.value.find(r=>r.name===setup.value.name)
-  if (item) setup.value.image=item.avatar || ''
+function chooseParticipant(item) {
+  setup.value.name=item.name
+  setup.value.image=item.avatar || ''
 }
 function begin() {
   const form=setup.value
   const limit=form.size==='all'?available.value.length:Number(form.size==='custom'?form.custom:form.size)
-  const minutes=Number(form.time==='custom'?form.customTime:form.time)
-  if (!form.name.trim() || !Number.isInteger(limit) || limit<1 || limit>available.value.length || !Number.isFinite(minutes) || minutes<0 || (form.time==='custom' && minutes<=0)) {
+  const seconds=Number(form.seconds)
+  if (!form.name.trim() || !Number.isInteger(limit) || limit<1 || limit>available.value.length || !Number.isInteger(seconds) || seconds<0 || seconds>90) {
     toast('أدخل اسم المتسابق وراجع عدد الأسئلة والمدة.'); return
   }
   if (state.active && !confirm('استبدال الاختبار الجاري؟')) return
   const title=form.retry?.title || form.subset?.title || form.ids.map(key=>state.libraries.find(l=>l.id===key)?.name).filter(Boolean).join(' + ')
   const name=form.name.trim().replace(/\s+/gu,' ')
-  state.participants=mergeParticipants(state.participants,[{name,avatar:form.image}])
-  state.active=createRun({name,avatar:form.image,libraries:[...form.ids],title,questions:available.value,options:form.options,limit,minutes})
+  const avatar=form.image || participants.value.find(p=>p.name.toLocaleLowerCase('ar')===name.toLocaleLowerCase('ar'))?.avatar || ''
+  state.participants=mergeParticipants(state.participants,[{name,avatar}])
+  state.active=createRun({name,avatar,libraries:[...form.ids],title,questions:available.value,options:form.options,limit,seconds})
   now.value=Date.now(); go('quiz')
 }
 function answer(value) {
   const run=state.active, q=run.questions[run.pos]
-  if (run.deadline && Date.now()>=run.deadline) { submit(); return }
+  if (handleDeadline()) return
   if (!run.locked[q.id]) run.answers[q.id]=value
 }
 function move(index) {
+  if (handleDeadline()) return
   const run=state.active, q=run.questions[run.pos]
   if (!run.options.edit && answered(run.answers[q.id])) run.locked[q.id]=true
-  run.pos=index; audio.ui('transition')
+  advanceQuestionClock(run,index); audio.ui('transition')
 }
 function mark() {
   const run=state.active, key=run.questions[run.pos].id
@@ -316,7 +309,11 @@ function submit() {
   if (!previous) state.results.unshift(graded)
   state.active=null; close(); if (!previous) finishSound(graded,true); showResult(run.id)
 }
-function requestSubmit() { if (state.active.options.confirm) go('confirm'); else submit() }
+function requestSubmit() {
+  if (handleDeadline()) return
+  if (state.active.options.confirm) { pauseQuestionClock(state.active); go('confirm') }
+  else submit()
+}
 function showResult(key) { resultId.value=key; go('result') }
 function manualGrade(index,correct) {
   const pending=summary(result.value).pending
@@ -356,7 +353,14 @@ async function selectBackup(event) {
         if(value) answers[original.id]=q.type==='text'?value:q.options[original.options.findIndex(o=>o.id===value)]?.id || ''
         return {...q,id:original.id}
       })
-      return {...run,questions,answers,avatar:safeImage(run.avatar),options:cleanSettings(run.options)}
+      const seconds=Number.isInteger(run.seconds) && run.seconds>=1 && run.seconds<=90 ? run.seconds : 0
+      const questionTime=Object.fromEntries(questions.flatMap(q=>{
+        const value=run.questionTime?.[q.id]
+        return Number.isFinite(value) && value>=0 && value<=seconds*1000?[[q.id,value]]:[]
+      }))
+      const expired=Object.fromEntries(questions.filter(q=>run.expired?.[q.id]===true).map(q=>[q.id,true]))
+      return {...run,questions,answers,avatar:safeImage(run.avatar),options:cleanSettings(run.options),
+        seconds,questionTime,expired,questionDeadline:seconds && Number.isFinite(run.questionDeadline)?Math.max(0,run.questionDeadline):0}
     }
     const results=raw.results.map(r=>validateRun(r,true))
     const active=raw.active?validateRun(raw.active,false):null
@@ -393,9 +397,19 @@ function restore() {
   }
   close(); toast('تم استيراد النسخة الاحتياطية')
 }
+function handleDeadline(time=Date.now()) {
+  const run=state.active
+  if (!run) return false
+  if (run.deadline && time>=run.deadline) { submit(); return true }
+  const next=expireQuestion(run,time)
+  if (next===null) return false
+  if (next==='finish') submit()
+  else { advanceQuestionClock(run,next,time); audio.ui('transition') }
+  return true
+}
 function tick() {
   now.value=Date.now()
-  if (state.active?.deadline && now.value>=state.active.deadline) submit()
+  handleDeadline(now.value)
 }
 const syncSystem = event => darkSystem.value=event.matches
 watch(theme,value=>document.documentElement.dataset.theme=value,{immediate:true})
@@ -429,6 +443,8 @@ async function initialize() {
 }
 onMounted(async()=>{
   system.addEventListener('change',syncSystem)
+  audio.start()
+  try { localStorage.removeItem('ikhtabirni-cloud-v1') } catch { /* Storage may be unavailable in private browsing. */ }
   try {
     const stored=await initialize()
     revision=stored.revision || 0
@@ -439,17 +455,18 @@ onMounted(async()=>{
     state.settings=cleanSettings(stored.settings)
   } catch { storageError.value='تعذّرت قراءة البيانات المحلية.' }
   ready.value=true
-  tick(); interval=setInterval(tick,250)
-  if (!storageError.value) cloud.start()
+  tick()
+  if (page.value==='home') pauseQuestionClock(state.active)
+  interval=setInterval(tick,250)
 })
-onUnmounted(()=>{clearInterval(interval);clearTimeout(toastTimer);system.removeEventListener('change',syncSystem);audio.stop()})
+onUnmounted(()=>{clearInterval(interval);clearTimeout(toastTimer);system.removeEventListener('change',syncSystem);audio.dispose()})
 </script>
 
 <template>
   <div class="app" :class="{'no-motion':!state.settings.motion}" @pointerdown.capture="audioInteraction" @keydown.capture="audioInteraction" @click.capture="audioInteraction">
     <header class="topbar">
       <div class="shell header-inner" :class="{'in-quiz':testing}">
-        <button class="brand" aria-label="اختبرني، الرئيسية" @click="testing?showModal('exit'):go('home')"><span class="brand-icon"><ClipboardCheck :size="22"/></span><span>اختبرني</span></button>
+        <button class="brand" aria-label="المسابقات، الرئيسية" @click="testing?showModal('exit'):go('home')"><img class="brand-icon" :src="brandIcon" alt=""><span>المسابقات</span></button>
         <nav v-if="!testing" aria-label="التنقل الرئيسي"><button v-for="n in nav" :key="n.key" :class="{active:page===n.key || n.key==='libraries' && page==='questions'}" :aria-current="page===n.key?'page':undefined" @click="go(n.key)"><component :is="n.icon" :size="17"/>{{n.label}}</button></nav>
         <button class="theme-button" :aria-label="'الثيم الحالي: '+themeLabels[theme]+'، التبديل إلى '+themeLabels[nextTheme(theme)]" @click="state.settings.theme=nextTheme(theme)">
           <component :is="themeIcons[theme]" :size="18"/><span>{{themeLabels[theme]}}</span>
@@ -539,21 +556,34 @@ onUnmounted(()=>{clearInterval(interval);clearTimeout(toastTimer);system.removeE
         <div class="page-title"><h1>إعداد الاختبار</h1><p class="muted">اختر الأسئلة والطريقة التي تريد الاختبار بها.</p></div>
         <div v-if="state.active" class="panel row between wrap"><strong>لديك اختبار غير مكتمل</strong><button @click="go('quiz')">استكمال الاختبار</button></div>
         <form class="stack" @submit.prevent="begin">
-          <div class="setup-grid">
-            <section class="panel stack"><h2>بيانات المتسابق</h2><label>اسم المتسابق<input v-model="setup.name" required autocomplete="off" list="participants" @change="chooseParticipant"></label><datalist id="participants"><option v-for="p in participants" :key="p.name" :value="p.name"/></datalist>
-              <label v-if="participants.length">المتسابقون المحفوظون<select :value="participants.some(p=>p.name===setup.name)?setup.name:''" @change="setup.name=$event.target.value;chooseParticipant()"><option value="" disabled>اختر اسمًا محفوظًا</option><option v-for="p in participants" :key="p.name" :value="p.name">{{p.name}}</option></select></label>
-              <label>صورة شخصية (اختياري)<input type="file" accept="image/*" @change="attach($event,setup)"></label><div v-if="setup.image" class="row"><img class="avatar" :src="setup.image" alt="صورة المتسابق"><button type="button" @click="setup.image=''">إزالة الصورة</button></div>
-              <h2>اختر المكتبات</h2><p v-if="setup.retry">{{setup.retry.title}} · إعادة الاختبار</p><p v-else-if="setup.subset">{{setup.subset.title}}</p><p v-else-if="!state.libraries.length" class="muted">أضف مكتبة وأسئلة أولًا. <button type="button" @click="go('libraries')">مكتباتي</button></p>
-              <label v-for="l in (setup.retry || setup.subset)?[]:state.libraries" :key="l.id" class="check"><input v-model="setup.ids" type="checkbox" :value="l.id" :disabled="!l.questions.length">{{l.name}} · {{l.questions.length}} سؤال</label>
-              <strong>{{available.length}} سؤال متاح</strong>
-            </section>
-            <section class="panel stack"><h2>عدد الأسئلة والوقت</h2><label>عدد الأسئلة<select v-model="setup.size" aria-label="عدد الأسئلة"><option value="all">جميع الأسئلة</option><option v-for="n in [10,20,30,50]" :key="n" :value="n" :disabled="n>available.length">{{n}} سؤال</option><option value="custom">عدد مخصص</option></select></label>
-              <label v-if="setup.size==='custom'">العدد المخصص<input v-model.number="setup.custom" type="number" min="1" :max="available.length" required></label>
-              <label>مدة الاختبار<select v-model="setup.time"><option :value="0">بدون مؤقت</option><option v-for="n in [5,10,15,30,60]" :key="n" :value="n">{{n}} دقائق</option><option value="custom">وقت مخصص</option></select></label>
-              <label v-if="setup.time==='custom'">الوقت المخصص بالدقائق<input v-model.number="setup.customTime" type="number" min="0.01" max="1440" step="any" required></label>
-            </section>
+          <div class="setup-grid setup-columns">
+            <div class="stack">
+              <section class="panel stack"><h2>المتسابق</h2><ParticipantPicker :form="setup" :participants="participants" @choose="chooseParticipant"/></section>
+              <section class="panel stack">
+                <h2>اختر المكتبات</h2>
+                <p v-if="setup.retry">{{setup.retry.title}} · إعادة الاختبار</p>
+                <p v-else-if="setup.subset">{{setup.subset.title}}</p>
+                <QuizLibraryPicker v-else :libraries="state.libraries" :form="setup"/>
+              </section>
+            </div>
+            <div class="stack">
+              <section class="panel stack">
+                <h2>نوع الأسئلة</h2>
+                <div class="setup-types">
+                  <label v-for="(label,key) in {'':'كل الأنواع',choice:'اختيار من متعدد',boolean:'صح أو خطأ',text:'اكتب الإجابة بنفسك'}"
+                    :key="key" class="setup-type" :class="{selected:setup.questionType===key}">
+                    <input v-model="setup.questionType" name="question-format" type="radio" :value="key">{{label}}
+                  </label>
+                </div>
+                <strong role="status">{{available.length}} سؤال متاح</strong>
+              </section>
+              <QuizTiming :form="setup" :available="available.length"/>
+              <section class="panel stack"><h2>الترتيب</h2>
+                <label class="check"><input v-model="setup.options.shuffle" type="checkbox">خلط الأسئلة</label>
+                <label class="check"><input v-model="setup.options.shuffleOptions" type="checkbox">خلط الخيارات</label>
+              </section>
+            </div>
           </div>
-          <section class="panel stack"><h2>خيارات الاختبار</h2><QuizOptions :options="setup.options"/></section>
           <button class="primary align-start" :disabled="!available.length" type="submit"><Play :size="17"/> ابدأ الاختبار</button>
         </form>
       </template>
@@ -579,10 +609,6 @@ onUnmounted(()=>{clearInterval(interval);clearTimeout(toastTimer);system.removeE
       <SettingsView v-else-if="page==='settings'" :settings="state.settings" :audio-status="audioStatus"
         :voice-availability="voiceAvailability" :effect-availability="effectAvailability"
         @preview="previewFeedback" @reset-audio="resetAudio">
-        <template #sync>
-          <SyncPanel :connector="connector" :session="session" :status="syncStatus" :message="syncMessage" :busy="syncBusy" :conflict="syncConflict"
-            @auth="cloud.auth" @signout="cloud.signout" @sync="cloud.sync()" @resolve="cloud.sync"/>
-        </template>
         <template #backup>
           <div class="stack">
             <p class="muted">قد يؤدي حذف بيانات الموقع من المتصفح إلى فقدان النسخة المحلية. احتفظ بنسخة من مكتباتك ونتائجك.</p>
@@ -594,7 +620,7 @@ onUnmounted(()=>{clearInterval(interval);clearTimeout(toastTimer);system.removeE
       </Transition>
     </main>
 
-    <footer class="shell footer"><span class="row"><ClipboardCheck :size="17"/> اختبرني</span><span v-if="saving" role="status">جارٍ حفظ البيانات…</span><span class="footer-credit">تطوير حسن</span></footer>
+    <footer class="shell footer"><span class="row"><Brain :size="17"/> المسابقات</span><span v-if="saving" role="status">جارٍ حفظ البيانات…</span><span class="footer-credit">المطور حسن</span></footer>
     <div v-if="notice" class="toast" role="status">{{notice}}</div>
     <dialog ref="dialog" class="dialog" @close="modal=''">
       <div class="row between dialog-heading"><h2>{{{library:libraryForm?.id && state.libraries.some(l=>l.id===libraryForm.id)?'تعديل المكتبة':'إنشاء مكتبة', question:editor?'تعديل السؤال':'إضافة سؤال',bulk:'إضافة جماعية',move:'نقل الأسئلة',exit:'الخروج من الاختبار',backup:'استيراد النسخة الاحتياطية'}[modal]}}</h2><button aria-label="إغلاق" @click="close"><X :size="20"/></button></div>

@@ -29,7 +29,7 @@ test('audio profiles and separate levels persist and can be reset', async ({page
   await expect(voiceLevel).toHaveValue('73')
   for (const name of ['صوت رجل','صوت امرأة']) {
     const profile = panel.locator('.settings-voice-tile').filter({has:page.getByRole('radio',{name,exact:true})})
-    if (await profile.getByText('غير متاح على هذا الجهاز').count()) {
+    if (await profile.getByText('يتطلب صوتًا عربيًا على الجهاز').count()) {
       await expect(profile.getByRole('button',{name:'جرّب '+name})).toBeDisabled()
     } else {
       await expect(profile.getByRole('button',{name:'جرّب '+name})).toBeEnabled()
@@ -106,8 +106,8 @@ test('recorded previews and perfect-score applause play without overlapping', as
   await page.getByRole('navigation',{name:'التنقل الرئيسي'}).getByRole('button',{name:'الرئيسية',exact:true}).click()
   await page.getByRole('button',{name:'بدء اختبار جديد'}).click()
   await page.getByLabel('اسم المتسابق',{exact:true}).fill('مريم')
-  await page.getByRole('checkbox',{name:/^الرياضيات/}).check()
-  await page.getByLabel('عدد الأسئلة',{exact:true}).selectOption('custom')
+  await page.getByRole('checkbox',{name:'الرياضيات',exact:true}).check()
+  await page.getByRole('radio',{name:'عدد مخصص',exact:true}).check()
   await page.getByLabel('العدد المخصص').fill('1')
   await page.getByRole('button',{name:'ابدأ الاختبار',exact:true}).click()
   await page.getByRole('textbox',{name:'إجابتك'}).fill('1')
@@ -152,7 +152,7 @@ test('score feedback awaits manual grading and emits once on completion', async 
   await nav.getByRole('button',{name:'الرئيسية',exact:true}).click()
   await page.getByRole('button',{name:'بدء اختبار جديد'}).click()
   await page.getByLabel('اسم المتسابق',{exact:true}).fill('حسن')
-  await page.getByRole('checkbox',{name:/^مكتبة التصحيح/}).check()
+  await page.getByRole('checkbox',{name:'مكتبة التصحيح',exact:true}).check()
   await page.getByRole('button',{name:'ابدأ الاختبار',exact:true}).click()
   await page.getByRole('textbox',{name:'إجابتك'}).fill('إجابة للتصحيح.')
   await page.getByRole('button',{name:'إنهاء الاختبار',exact:true}).click()

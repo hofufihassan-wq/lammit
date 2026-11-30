@@ -148,7 +148,7 @@ export function createAudioPlayer({createAudioContext=createContext,loadBytes=fe
       report('resume','أوقف المتصفح الصوت مؤقتًا. اضغط داخل الصفحة لاستئنافه.')
       return
     }
-    const clips=tracks.filter(track=>track.url)
+    const clips=tracks.filter(track=>track.url || track.speak)
     if (!clips.length || (active && active.priority>priorities[key]) ||
       (active && ['click','transition','finish'].includes(key) && active.key===key)) return
     stop()
@@ -159,6 +159,14 @@ export function createAudioPlayer({createAudioContext=createContext,loadBytes=fe
       for (const track of clips) {
         if (active!==job || !settings.sound || context.state!=='running') return
         if (!gainValue(track) || !available(track)) continue
+        if (track.speak) {
+          job.track=track
+          const speech=track.speak(gainValue(track))
+          job.cancel=speech.stop
+          await speech.done
+          job.cancel=null
+          continue
+        }
         const buffer=await load(track.url)
         if (active!==job || !settings.sound || context.state!=='running') return
         if (buffer && gainValue(track) && available(track)) await startTrack(job,track,buffer)

@@ -216,3 +216,7 @@ progress::-webkit-progress-value {background:var(--accent);transition:width .25s
 .folder-path button {flex:none;min-height:36px;padding-inline:.38rem}
 .folder-path button + button::before {content:'‹';color:var(--muted);margin-inline-end:.2rem}
 .footer-credit {margin-inline-start:auto;font-weight:700}
+.setup-columns {grid-template-columns:minmax(0,1fr) minmax(0,1fr);align-items:start}
+.setup-types {display:grid;gap:.5rem}
+.setup-type {display:flex;min-height:45px;align-items:center;gap:.6rem;border:1px solid var(--border);border-radius:.7rem;padding:.38rem .55rem;cursor:pointer}
+@media(max-width:680px){.setup-columns{grid-template-columns:1fr}}
