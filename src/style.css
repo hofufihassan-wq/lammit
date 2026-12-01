@@ -207,3 +207,11 @@ progress::-webkit-progress-value {background:var(--control-accent);transition:wi
 .timing-count small {margin-inline-start:auto}
 .setup-summary .primary {margin-inline-start:auto}
 @media(max-width:430px){.setup-summary .primary{width:100%;margin:0}}
+
+
+@media (hover:none) and (pointer:coarse) {
+  /* Safari zooms the viewport when editable controls use text smaller than 16px. */
+  .app :is(input,textarea,select):not([type=checkbox],[type=radio],[type=range],[type=color],[type=file]) {
+    font-size:max(16px,1rem);
+  }
+}

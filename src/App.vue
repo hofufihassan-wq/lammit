@@ -158,12 +158,13 @@ function resetAudio() {
 function finishSound(graded,finish=false) {
   audio.result(feedbackTier(summary(graded)),{finish})
 }
+function scrollPageTop() { window.scrollTo(0,0) }
 function go(key) {
   if (key==='setup') { configure(); return }
   if (key==='quiz') resumeQuestionClock(state.active)
   else if (page.value==='quiz') pauseQuestionClock(state.active)
+  if (page.value===key) scrollPageTop()
   page.value=key
-  window.scrollTo(0,0)
 }
 function setMathFolder(operation='',number=0) {
   mathOperation.value=operation
@@ -272,7 +273,7 @@ function configure(ids=[],retry=null,wrong=false,subset=null) {
     options:{...state.settings,shuffle:retry?.options?.shuffle ?? state.settings.shuffle,
       shuffleOptions:retry?.options?.shuffleOptions ?? state.settings.shuffleOptions},
     retry:retry?{title:retry.title,questions}:null,subset}
-  page.value='setup'; window.scrollTo(0,0)
+  page.value='setup'
 }
 function chooseParticipant(item) {
   setup.value.name=item.name
@@ -517,7 +518,7 @@ onUnmounted(()=>{clearInterval(interval);clearTimeout(toastTimer);system.removeE
 </script>
 
 <template>
-  <div class="app" :class="{'no-motion':!state.settings.motion}" @pointerdown.capture="audioInteraction" @keydown.capture="audioInteraction" @click.capture="audioInteraction">
+  <div class="app" :class="{'no-motion':!state.settings.motion}" @keydown.capture="audioInteraction" @click.capture="audioInteraction">
     <header class="topbar">
       <div class="shell header-inner" :class="{'in-quiz':testing}">
         <button class="brand" aria-label="المسابقات، الرئيسية" @click="testing?showModal('exit'):go('home')"><img class="brand-icon" :src="brandIcon" alt=""><span>المسابقات</span></button>
@@ -529,7 +530,7 @@ onUnmounted(()=>{clearInterval(interval);clearTimeout(toastTimer);system.removeE
     </header>
     <main class="shell main">
       <p v-if="storageError" class="panel error" role="alert">{{storageError}}</p>
-      <Transition name="page-content" mode="out-in">
+      <Transition name="page-content" mode="out-in" @enter="scrollPageTop">
       <div :key="page" class="page-stage">
       <div v-if="!ready" class="loading" role="status">جارٍ تحميل بياناتك…</div>
       <HomeDashboard v-else-if="page==='home'" :libraries="state.libraries" :results="state.results"

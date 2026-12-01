@@ -130,7 +130,7 @@ const clickSection = key => {
   selectedSection.value = key
   const heading = content.value.querySelector('#settings-heading-' + key)
   heading.focus({ preventScroll:true })
-  heading.closest('section').scrollIntoView({ block:'start', behavior:props.settings.motion && !matchMedia('(prefers-reduced-motion: reduce)').matches ? 'smooth' : 'instant' })
+  heading.closest('section').scrollIntoView({ block:'start', behavior:props.settings.motion && !matchMedia('(prefers-reduced-motion: reduce)').matches ? 'smooth' : 'auto' })
 }
 </script>
 

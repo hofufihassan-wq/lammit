@@ -61,7 +61,14 @@ export function createAudioPlayer({createAudioContext=createContext,loadBytes=fe
   function unlock() {
     if (!settings?.sound) return Promise.resolve(false)
     if (resuming) return resuming
-    try { context ||= createAudioContext() }
+    try {
+      if (!context) {
+        context=createAudioContext()
+        context?.addEventListener?.('statechange',()=>{
+          if (context.state!=='running' && !resuming) stop()
+        })
+      }
+    }
     catch { context=null }
     if (!context) {
       report('unsupported','تعذّر تهيئة الصوت في هذا المتصفح.')
