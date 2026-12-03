@@ -5,14 +5,25 @@ self.addEventListener('install', event => {
   event.waitUntil(caches.open(cacheName).then(cache => cache.addAll(files)).then(() => self.skipWaiting()))
 })
 self.addEventListener('activate', event => {
-  event.waitUntil(caches.keys().then(keys => Promise.all(keys.filter(key => key.startsWith('ikhtabirni-') && key !== cacheName).map(key => caches.delete(key)))).then(() => self.clients.claim()))
+  event.waitUntil((async()=>{
+    const old=(await caches.keys()).filter(key=>key.startsWith('ikhtabirni-') && key!==cacheName)
+    await Promise.all(old.slice(0,-1).map(key=>caches.delete(key)))
+    await self.clients.claim()
+  })())
 })
 self.addEventListener('fetch', event => {
   if (event.request.method !== 'GET' || new URL(event.request.url).origin !== location.origin) return
   event.respondWith(caches.open(cacheName).then(async cache => {
     if (event.request.mode === 'navigate') return (await cache.match('./index.html')) || fetch(event.request)
     const cached=await cache.match(event.request,{ignoreVary:true})
-    if (!cached) return fetch(event.request)
+    const pathname=new URL(event.request.url).pathname
+    if (!cached) {
+      if (pathname.startsWith(new URL('./assets/',self.registration.scope).pathname)) {
+        const prior=await caches.match(event.request,{ignoreVary:true})
+        if (prior) return prior
+      }
+      return fetch(event.request)
+    }
     const range=event.request.headers.get('Range')
     return range && new URL(event.request.url).pathname.endsWith('.mp3') ? audioRange(cached,range) : cached
   }))

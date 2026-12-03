@@ -62,6 +62,8 @@ export function previewQuestions(rows, existing) {
     if (['integer','decimal','fraction'].includes(row.numeric)) q.numeric=row.numeric
     if (q.type === 'text') q.accepted = Array.isArray(row.accepted) ? row.accepted.map(String) : split(row.answer)
     else if (Array.isArray(row.options) && row.options.every(o => o && typeof o === 'object')) {
+      const ids=row.options.filter(option=>option.id!=null).map(option=>option.id)
+      if (new Set(ids).size!==ids.length) return {state:'incomplete',name:q.text,reason:'معرّفات الخيارات مكررة'}
       q.options = row.options.map(o => ({...choice(String(o.text ?? '')),image:safeImage(o.image)}))
       q.correct = q.options[row.options.findIndex(o => o.id === row.correct)]?.id || ''
     } else {
@@ -82,17 +84,34 @@ export function importLibrary(raw) {
   if (typeof raw?.name !== 'string' || !raw.name.trim() || !Array.isArray(raw.questions)) throw new Error('تنسيق المكتبة غير صالح.')
   const sections=raw.sections===undefined ? undefined : validateSections(raw.sections)
   const sectionKeys=new Set(sections?.map(section=>section.id))
-  const questions = raw.questions.map(row => {
-    const item = previewQuestions([row],[])[0]
-    if (item.state !== 'valid') throw new Error('تحتوي المكتبة على سؤال غير صالح.')
+  function parseQuestion(row,keys,allowMissing=false) {
+    const item=previewQuestions([row],[])[0]
+    if (item.state!=='valid') throw new Error('تحتوي المكتبة على سؤال غير صالح.')
     const folder=validFolder(row.folder)
     if (folder) item.q.folder=folder
     if (typeof row.sectionId==='string') {
-      if (sections && row.sectionId && !sectionKeys.has(row.sectionId)) throw new Error('يوجد سؤال مرتبط بقسم غير موجود.')
-      item.q.sectionId=row.sectionId
+      if (keys && row.sectionId && !keys.has(row.sectionId)) {
+        if (!allowMissing) throw new Error('يوجد سؤال مرتبط بقسم غير موجود.')
+        item.q.sectionId=''
+      } else item.q.sectionId=row.sectionId
     }
     return item.q
+  }
+  if ((raw.questionTrash!==undefined && !Array.isArray(raw.questionTrash)) ||
+      (raw.sectionTrash!==undefined && !Array.isArray(raw.sectionTrash))) throw new Error('سلة المحذوفات غير صالحة.')
+  const trash=raw.sectionTrash || []
+  if (trash.some(entry=>typeof entry?.name!=='string' || !Array.isArray(entry.sections) || !Array.isArray(entry.questions))) {
+    throw new Error('سلة الأقسام غير صالحة.')
+  }
+  const combined=validateSections([...(sections || []),...trash.flatMap(entry=>entry.sections)])
+  const allKeys=new Set(combined.map(section=>section.id))
+  const sectionTrash=trash.map(entry=>{
+    const own=new Set(entry.sections.map(section=>section.id))
+    return {id:id(),name:entry.name.slice(0,100),sections:combined.filter(section=>own.has(section.id)),
+      questions:entry.questions.map(row=>parseQuestion(row,own))}
   })
   return {id:id(),name:raw.name.trim(),description:String(raw.description ?? ''), color:/^#[0-9a-f]{6}$/i.test(raw.color) ? raw.color : '#8b7cf6',
-    icon:String(raw.icon ?? 'book'),image:safeImage(raw.image),updated:Date.now(),questions,sections}
+    icon:String(raw.icon ?? 'book'),image:safeImage(raw.image),updated:Date.now(),sections,sectionTrash,
+    questions:raw.questions.map(row=>parseQuestion(row,sections ? sectionKeys : null)),
+    questionTrash:(raw.questionTrash || []).map(row=>parseQuestion(row,sections ? allKeys : null,true))}
 }

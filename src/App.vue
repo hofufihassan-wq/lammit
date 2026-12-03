@@ -7,6 +7,7 @@ import {
 } from '@lucide/vue'
 import ParticipantsView from './ParticipantsView.vue'
 import LibrarySections from './LibrarySections.vue'
+import { librarySections } from './sections'
 import { trainingTemplate } from './training'
 import TrainingBuilder from './TrainingBuilder.vue'
 import HomeDashboard from './HomeDashboard.vue'
@@ -37,9 +38,10 @@ import { numericDelays } from './numeric'
 import { cleanWheelChance, drawWheelPrize, resultWheel, wheelOptions } from './reward-wheel'
 import { freshLibraries, mergeParticipants, migrateParticipants, snapshot, starterVersion, uniqueIds } from './workspace-data'
 
-const state = reactive({ starterVersion, trainingTemplates:[], libraries:[], results:[], participants:[], settings:{...preferences}, active:null })
+const state = reactive({ starterVersion, trainingTemplates:[], libraryTrash:[], libraries:[], results:[], participants:[], settings:{...preferences}, active:null })
 const page = ref('home'), libId = ref(''), resultId = ref('')
 const modal = ref(''), dialog = ref(null), modalError = ref(''), ready = ref(false), notice = ref(''), storageError = ref('')
+const updateReady=ref(false)
 const saving = ref(false), audioError = ref('')
 const audio = makeAudioFeedback(message=>{audioError.value=message})
 const audioStatus = computed(() => audioError.value || (narrationAvailable
@@ -116,31 +118,28 @@ let interval, toastTimer
 let writing = Promise.resolve()
 let saveScheduled = false
 let revision = 0
-let pendingWrites = 0
 function persist() {
-  if (!ready.value || saveScheduled) return
-  saveScheduled = true
-  saving.value = true
-  queueMicrotask(saveState)
+  if (!ready.value) return
+  saveScheduled=true
+  if (saving.value) return
+  saving.value=true
+  writing=Promise.resolve().then(saveState)
 }
-function saveState() {
-  saveScheduled = false
-  const payload = snapshot(state)
-  pendingWrites++
-  writing = writing.then(async()=>{
-    try {
-      revision = await save(payload,revision)
-      storageError.value=''
-      return true
+async function saveState() {
+  try {
+    while (saveScheduled) {
+      saveScheduled=false
+      revision=await save(snapshot(state),revision)
     }
-    catch (error) {
-      storageError.value=error?.code==='STORAGE_CONFLICT' ? error.message : 'تعذّر حفظ البيانات على هذا الجهاز. تحقّق من مساحة التخزين أو صدّر نسخة احتياطية.'
-      return false
-    } finally {
-      pendingWrites--
-      if (!pendingWrites && !saveScheduled) saving.value=false
-    }
-  })
+    storageError.value=''
+    return true
+  } catch (error) {
+    saveScheduled=false
+    storageError.value=error?.code==='STORAGE_CONFLICT' ? error.message : 'تعذّر حفظ البيانات على هذا الجهاز. تحقّق من مساحة التخزين أو صدّر نسخة احتياطية.'
+    return false
+  } finally {
+    saving.value=false
+  }
 }
 watch(state,persist,{deep:true,flush:'sync'})
 function contains(value,query) { return normalizeArabic(value,true).includes(normalizeArabic(query,true)) }
@@ -270,8 +269,14 @@ function duplicateLibrary(item) {
 }
 function removeLibrary(item) {
   if (!confirm('حذف مكتبة «'+item.name+'» وأسئلتها؟')) return
+  state.libraryTrash.push(item)
   state.libraries=state.libraries.filter(l=>l.id!==item.id)
-  if (page.value==='questions') go('libraries')
+  if (['questions','sections'].includes(page.value)) go('libraries')
+}
+function restoreLibrary(item) {
+  state.libraries.push(item)
+  state.libraryTrash=state.libraryTrash.filter(library=>library.id!==item.id)
+  toast('تم استرجاع المكتبة')
 }
 async function importLibraries(event) {
   const file=event.target.files[0]; event.target.value=''
@@ -301,7 +306,7 @@ function deleteQuestions(ids) {
   selected.value=selected.value.filter(key=>!ids.includes(key)); changed()
 }
 function restoreQuestion(question) {
-  const existing=library.value.sections?.some(section=>section.id===question.sectionId)
+  const existing=librarySections(library.value).some(section=>section.id===question.sectionId)
   library.value.questions.push(question.sectionId && !existing ? {...question,sectionId:''} : question)
   library.value.questionTrash=library.value.questionTrash.filter(item=>item.id!==question.id)
   changed()
@@ -455,10 +460,16 @@ async function selectBackup(event) {
     const raw=JSON.parse(await file.text())
     if (raw.version!==1 || !Array.isArray(raw.libraries) || !Array.isArray(raw.results) || typeof raw.settings!=='object' || !raw.settings) throw new Error('صيغة النسخة الاحتياطية غير معروفة.')
     if (!uniqueIds(raw.libraries) || !uniqueIds(raw.results) || raw.libraries.some(l=>!uniqueIds(l.questions))) throw new Error('معرّفات المكتبات أو الأسئلة تالفة.')
-    const libraries=raw.libraries.map(l=>{
+    const deleted=raw.libraryTrash ?? []
+    if (!uniqueIds(deleted) || !uniqueIds([...raw.libraries,...deleted]) || deleted.some(l=>!uniqueIds(l.questions))) {
+      throw new Error('سلة المكتبات تحتوي على معرّفات مكررة أو بيانات غير صالحة.')
+    }
+    const restoreLibraryData=l=>{
       const source=l.id===mathLibraryId ? {...l,questions:l.questions.map(q=>({...q,folder:questionFolder(q)}))} : l
       return {...importLibrary(source),id:l.id,updated:Number.isFinite(l.updated)?l.updated:Date.now()}
-    })
+    }
+    const libraries=raw.libraries.map(restoreLibraryData)
+    const libraryTrash=deleted.map(restoreLibraryData)
     const validateRun=(run,completed)=>{
       if (typeof run?.id!=='string' || typeof run.name!=='string' || typeof run.title!=='string' || !Array.isArray(run.libraries) ||
         !Array.isArray(run.questions) || !run.questions.length || !uniqueIds(run.questions) || !run.answers ||
@@ -482,7 +493,10 @@ async function selectBackup(event) {
       const rewardText=typeof run.rewardText==='string'?run.rewardText.slice(0,120):undefined
       const wheel=completed && run.wheel && reward==='wheel' ? wheelOptions(run.wheel) : undefined
       const wheelWinner=Number.isInteger(run.wheelWinner) && wheel?.[run.wheelWinner]?.chance>0 ? run.wheelWinner : undefined
-      return {...run,questions,answers,reward,rewardText,wheel,wheelWinner,avatar:safeImage(run.avatar),options:cleanSettings(run.options),
+      const gradeHistory=Array.isArray(run.gradeHistory) ? run.gradeHistory.filter(change=>
+        Number.isFinite(change?.at) && Math.abs(change.at)<=8640000000000000 &&
+        ['pending','correct','wrong','blank'].includes(change.previous) && ['correct','wrong'].includes(change.next)) : []
+      return {...run,questions,answers,reward,rewardText,wheel,wheelWinner,gradeHistory,avatar:safeImage(run.avatar),options:cleanSettings(run.options),
         seconds,questionTime,expired,questionDeadline:seconds && Number.isFinite(run.questionDeadline)?Math.max(0,run.questionDeadline):0}
     }
     const results=raw.results.map(r=>validateRun(r,true))
@@ -493,7 +507,7 @@ async function selectBackup(event) {
     const templates=raw.trainingTemplates ?? []
     if (!uniqueIds(templates)) throw new Error('تحتوي النسخة على قوالب بمعرّفات غير صالحة.')
     const trainingTemplates=templates.map(item=>({id:item.id,...trainingTemplate(item)}))
-    backup.value={libraries,trainingTemplates,...migrateParticipants({participants:profiles,results,active}),settings:cleanSettings(raw.settings)}
+    backup.value={libraries,libraryTrash,trainingTemplates,...migrateParticipants({participants:profiles,results,active}),settings:cleanSettings(raw.settings)}
 
     restoreMode.value='merge'; showModal('backup')
   } catch (err) { toast(err.message) }
@@ -525,9 +539,11 @@ function restore() {
     Object.assign(state,data)
   } else {
     for (const key of ['libraries','results','trainingTemplates']) {
-      const existing=new Set(state[key].map(item=>item.id))
+      const existing=new Set((key==='libraries' ? [...state.libraries,...state.libraryTrash] : state[key]).map(item=>item.id))
       state[key].push(...data[key].filter(item=>{if(existing.has(item.id)) return false;existing.add(item.id);return true}))
     }
+    const knownLibraries=new Set([...state.libraries,...state.libraryTrash].map(item=>item.id))
+    state.libraryTrash.push(...data.libraryTrash.filter(item=>!knownLibraries.has(item.id)))
     state.participants=mergeParticipants(data.participants,state.participants)
     state.active ||= data.active
   }
@@ -547,6 +563,16 @@ function tick() {
   now.value=Date.now()
   handleDeadline(now.value)
 }
+function notifyUpdate() { updateReady.value=true }
+function reloadUpdate() {
+  if (!saving.value && allowClose()) window.location.reload()
+}
+function warnUnsaved(event) {
+  if (saving.value || questionEditor.value?.dirty()) {
+    event.preventDefault()
+    event.returnValue=''
+  }
+}
 const syncSystem = event => darkSystem.value=event.matches
 watch(theme,value=>document.documentElement.dataset.theme=value,{immediate:true})
 watch(currentPalette, styles=>{
@@ -565,7 +591,7 @@ async function initialize() {
   const results=data?.results || []
   const active=data?.active || null
   const migrated={
-    starterVersion, participantVersion:1, libraries:[...existing,...starters],
+    ...data,starterVersion, participantVersion:1, libraries:[...existing,...starters],
     ...migrateParticipants({results,active,participants:data?.participants}),
     settings:cleanSettings(data?.settings)
   }
@@ -581,11 +607,13 @@ onMounted(async()=>{
   system.addEventListener('change',syncSystem)
   document.addEventListener('visibilitychange',audioVisibility)
   window.addEventListener('pagehide',audio.interrupt)
-  try { localStorage.removeItem('ikhtabirni-cloud-v1') } catch { /* Storage may be unavailable in private browsing. */ }
+  window.addEventListener('lammit-update',notifyUpdate)
+  window.addEventListener('beforeunload',warnUnsaved)
   try {
     const stored=await initialize()
     revision=stored.revision || 0
     state.libraries=stored.libraries
+    state.libraryTrash=stored.libraryTrash || []
     state.trainingTemplates=stored.trainingTemplates || []
     state.results=stored.results
     state.participants=stored.participants || []
@@ -597,7 +625,7 @@ onMounted(async()=>{
   if (page.value==='home') pauseQuestionClock(state.active)
   interval=setInterval(tick,250)
 })
-onUnmounted(()=>{clearInterval(interval);clearTimeout(toastTimer);system.removeEventListener('change',syncSystem);document.removeEventListener('visibilitychange',audioVisibility);window.removeEventListener('pagehide',audio.interrupt);audio.dispose()})
+onUnmounted(()=>{clearInterval(interval);clearTimeout(toastTimer);system.removeEventListener('change',syncSystem);document.removeEventListener('visibilitychange',audioVisibility);window.removeEventListener('pagehide',audio.interrupt);window.removeEventListener('lammit-update',notifyUpdate);window.removeEventListener('beforeunload',warnUnsaved);audio.dispose()})
 </script>
 
 <template>
@@ -612,6 +640,9 @@ onUnmounted(()=>{clearInterval(interval);clearTimeout(toastTimer);system.removeE
       </div>
     </header>
     <main class="shell main">
+      <div v-if="updateReady && !testing" class="panel row wrap between" role="status">
+        <span>يتوفر تحديث للموقع.</span><button :disabled="saving" @click="reloadUpdate">تحميل التحديث</button>
+      </div>
       <p v-if="storageError" class="panel error" role="alert">{{storageError}}</p>
       <Transition name="page-content" mode="out-in" @enter="scrollPageTop">
       <div :key="page" class="page-stage">
@@ -633,6 +664,10 @@ onUnmounted(()=>{clearInterval(interval);clearTimeout(toastTimer);system.removeE
         <div class="page-title row between wrap"><div><h1>مكتباتي</h1><p class="muted">أنشئ مكتباتك الخاصة ونظّم أسئلتك.</p></div><div class="row wrap"><button @click="go('training')">إنشاء تدريب مخصص</button><label class="button"><Upload :size="17"/> استيراد مكتبة <input class="sr-only" type="file" accept=".json" @change="importLibraries"></label><button class="primary" @click="editLibrary()"><Plus :size="17"/> إنشاء مكتبة</button></div></div>
         <div v-if="state.libraries.length" class="toolbar row wrap"><label class="search grow"><Search :size="18"/><input v-model="libSearch" aria-label="بحث عن مكتبة" placeholder="بحث عن مكتبة"></label><label class="inline">الترتيب<select v-model="libSort"><option value="new">آخر تعديل</option><option value="name">الاسم</option><option value="size">عدد الأسئلة</option></select></label></div>
         <div v-if="!filteredLibraries.length" class="empty panel"><span class="empty-art"><BookOpenText :size="35"/></span><h2>{{state.libraries.length?'لا توجد نتائج':'لا توجد مكتبات بعد'}}</h2><button v-if="!state.libraries.length" class="primary" @click="editLibrary()"><Plus :size="17"/> أنشئ مكتبتك الأولى</button></div>
+        <details v-if="state.libraryTrash.length" class="panel">
+          <summary>سلة المكتبات · {{state.libraryTrash.length}}</summary>
+          <div v-for="item in state.libraryTrash" :key="item.id" class="row wrap between"><span>{{item.name}}</span><button @click="restoreLibrary(item)">استرجاع المكتبة</button></div>
+        </details>
         <div class="library-grid">
           <article v-for="l in filteredLibraries" :key="l.id" class="panel stack library-card" :style="{'--library-color':l.color}">
             <div v-if="l.image" class="library-cover"><img class="library-image" :src="l.image" :alt="l.name"><LibraryIcon :name="l.icon" :color="l.color" compact class="library-cover-logo"/></div>

@@ -10,3 +10,16 @@ createApp(App).mount('#app')
 if (import.meta.env.PROD && 'serviceWorker' in navigator) {
   window.addEventListener('load', () => navigator.serviceWorker.register('./sw.js').catch(console.error))
 }
+
+if (import.meta.env.PROD && 'serviceWorker' in navigator) {
+  let hasController=Boolean(navigator.serviceWorker.controller)
+  navigator.serviceWorker.addEventListener('controllerchange',()=>{
+    if (hasController) window.dispatchEvent(new Event('lammit-update'))
+    hasController=Boolean(navigator.serviceWorker.controller)
+  })
+  document.addEventListener('visibilitychange',()=>{
+    if (!document.hidden && navigator.onLine) {
+      navigator.serviceWorker.getRegistration().then(registration=>registration?.update()).catch(()=>{})
+    }
+  })
+}
