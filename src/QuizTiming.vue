@@ -4,7 +4,7 @@ import { ListOrdered, Timer } from '@lucide/vue'
 
 const props = defineProps({
   form:{type:Object,required:true},
-  available:{type:Number,required:true}
+  available:{type:Number,required:true}, hideTimer:Boolean
 })
 const headingId = useId()
 const sliderId = useId()
@@ -36,7 +36,7 @@ const countDisabled = value => typeof value==='number' ? value>props.available :
       </label>
     </div>
 
-    <div class="timing-group">
+    <div v-if="!hideTimer" class="timing-group">
       <div class="timing-heading">
         <span class="icon-box"><Timer :size="20" aria-hidden="true"/></span>
         <div><h2>وقت كل سؤال</h2><p class="muted">اسحب لتحديد المهلة بالثواني.</p></div>

@@ -70,6 +70,12 @@ const print = () => window.print()
     <RewardWheel v-if="perfect && decoration==='wheel'" :key="result.id" :config="resultWheel(result,settings)"
       :winner="savingReward ? undefined : result.wheelWinner" :animate="settings.motion" :saving="savingReward" @spin="emit('spin',result.id)"/>
 
+    <section v-if="result.mode==='speed'" class="panel row wrap" aria-label="تقرير تحدي السرعة">
+      <strong>{{totals.correct}} إجابة صحيحة</strong>
+      <span>الدقة {{totals.correct+totals.wrong ? Math.round(100*totals.correct/(totals.correct+totals.wrong)) : 0}}٪</span>
+      <span>{{result.elapsed ? Math.round((totals.correct+totals.wrong)*60/result.elapsed) : 0}} إجابة في الدقيقة</span>
+    </section>
+    <p v-if="result.mode==='errors'" class="panel">أتقن المتسابق {{totals.correct}} من {{result.questions.length}} مسألة من أخطائه السابقة.</p>
     <div class="result-metrics">
       <div class="panel metric correct"><span class="metric-icon"><CheckCircle2 :size="20"/></span><span>صحيحة</span><strong>{{totals.correct}}</strong></div>
       <div class="panel metric wrong"><span class="metric-icon"><CircleX :size="20"/></span><span>خاطئة</span><strong>{{totals.wrong}}</strong></div>

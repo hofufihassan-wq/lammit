@@ -219,7 +219,7 @@ function saveTraining({title,target,questions}) {
 }
 function startTraining({title,questions}) {
   configure([],null,false,{title,questions})
-  Object.assign(setup.value.options,{numericAdvance:true})
+  setup.value.mode='practice'
 }
 function editLibrary(item) {
   libraryForm.value=item?copy(item):{id:id(),name:'',description:'',color:accents[0],icon:'book',image:'',questions:[],updated:Date.now()}
@@ -288,11 +288,11 @@ function moveQuestions() {
 function configure(ids=[],retry=null,wrong=false,subset=null) {
   setupError.value=participantError.value=''
   const questions=retry?.questions.filter((_,i)=>!wrong || retry.rows[i].state==='wrong')
-  setup.value={name:retry?.name || '',image:retry?.avatar || '',ids:retry?.libraries || ids, size:'all', custom:1,
+  setup.value={mode:wrong ? 'errors' : retry?.mode || 'normal', totalSeconds:retry?.minutes ? Math.round(retry.minutes*60) : 60, immediate:false, name:retry?.name || '',image:retry?.avatar || '',ids:retry?.libraries || ids, size:'all', custom:1,
     seconds:retry?.seconds || 0, questionType:'', mathSelection:{}, exact:{},
     options:{...state.settings,shuffle:retry?.options?.shuffle ?? state.settings.shuffle,
       shuffleOptions:retry?.options?.shuffleOptions ?? state.settings.shuffleOptions},
-    retry:retry?{title:retry.title,questions}:null,subset}
+    retry:retry?{title:retry.title,questions,sourceId:retry.id}:null,subset}
   page.value='setup'
 }
 function chooseParticipant(item) {
@@ -302,7 +302,8 @@ function chooseParticipant(item) {
 function begin() {
   const form=setup.value
   const limit=requestedCount.value
-  const seconds=Number(form.seconds)
+  const seconds=form.mode==='speed' ? 0 : Number(form.seconds)
+  const total=form.mode==='speed' ? Number(form.totalSeconds) : 0
   if (!form.name?.trim()) {
     participantError.value='اختر متسابقًا محفوظًا أو أضف اسم متسابق جديد.'
     nextTick(()=>document.getElementById('setup-participant')?.focus())
@@ -312,12 +313,19 @@ function begin() {
     setupError.value='راجع عدد الأسئلة والمهلة قبل البدء.'
     return
   }
+  if (form.mode==='speed' && (!Number.isInteger(total) || total<10 || total>3600)) {
+    setupError.value='حدد مدة التحدي بين ١٠ و٣٦٠٠ ثانية.'
+    return
+  }
   if (state.active && !confirm('استبدال الاختبار الجاري؟')) return
   const title=form.retry?.title || form.subset?.title || form.ids.map(key=>state.libraries.find(l=>l.id===key)?.name).filter(Boolean).join(' + ')
   const name=form.name.trim().replace(/\s+/gu,' ')
   const avatar=form.image || participants.value.find(p=>p.name.toLocaleLowerCase('ar')===name.toLocaleLowerCase('ar'))?.avatar || ''
   state.participants=mergeParticipants(state.participants,[{name,avatar}])
-  state.active=createRun({name,avatar,libraries:[...form.ids],title,questions:available.value,options:form.options,limit,seconds})
+  const practice=['practice','errors'].includes(form.mode)
+  const options=practice ? {...form.options,map:false,mark:false,numericKeyboard:'site',numericAdvance:form.options.practiceAdvance!==false} : form.options
+  state.active=createRun({name,avatar,libraries:[...form.ids],title,questions:available.value,options,limit,seconds,minutes:total/60})
+  Object.assign(state.active,{mode:form.mode,immediate:practice && form.immediate,retryOf:form.retry?.sourceId || ''})
   now.value=Date.now(); go('quiz')
 }
 function answer(value) {
@@ -618,6 +626,16 @@ onUnmounted(()=>{clearInterval(interval);clearTimeout(toastTimer);system.removeE
         <div class="page-title"><h1>إعداد الاختبار</h1><p class="muted">اختر الأسئلة والطريقة التي تريد الاختبار بها.</p></div>
         <div v-if="state.active" class="panel row between wrap"><strong>لديك اختبار غير مكتمل</strong><button @click="go('quiz')">استكمال الاختبار</button></div>
         <form class="stack" novalidate @submit.prevent="begin">
+          <section class="panel stack">
+            <label>وضع الاختبار
+              <select v-model="setup.mode">
+                <option value="normal">الاختبار العادي</option><option value="practice">التدريب السريع</option>
+                <option v-if="setup.retry && setup.mode==='errors'" value="errors">تدريب الأخطاء</option>
+                <option value="speed">تحدي السرعة</option>
+              </select>
+            </label>
+            <label v-if="setup.mode==='speed'">مدة التحدي بالثواني<input v-model.number="setup.totalSeconds" type="number" min="10" max="3600"></label>
+          </section>
           <div class="setup-grid setup-columns">
             <div class="stack">
               <section id="setup-participant" class="panel stack" tabindex="-1" aria-labelledby="setup-participant-title">
@@ -650,16 +668,24 @@ onUnmounted(()=>{clearInterval(interval);clearTimeout(toastTimer);system.removeE
                 </div>
                 <strong role="status">{{available.length}} سؤال متاح</strong>
               </section>
-              <QuizTiming :form="setup" :available="available.length"/>
+              <QuizTiming :form="setup" :available="available.length" :hide-timer="setup.mode==='speed'"/>
               <section class="panel stack"><h2>الترتيب</h2>
                 <label class="check"><input v-model="setup.options.shuffle" type="checkbox">خلط الأسئلة</label>
                 <label class="check"><input v-model="setup.options.shuffleOptions" type="checkbox">خلط الخيارات</label>
+                <details>
+                  <summary>خيارات متقدمة</summary>
+                  <template v-if="['practice','errors'].includes(setup.mode)">
+                    <label class="check"><input v-model="setup.immediate" type="checkbox">تصحيح فوري في التدريب</label>
+                    <label class="check"><input type="checkbox" :checked="setup.options.practiceAdvance!==false" @change="setup.options.practiceAdvance=$event.target.checked">الانتقال التلقائي بعد كتابة العدد</label>
+                  </template>
+                  <label v-else class="check"><input v-model="setup.options.numericAdvance" type="checkbox">الانتقال التلقائي بعد كتابة العدد</label>
+                </details>
               </section>
             </div>
           </div>
           <div class="panel row wrap between setup-summary">
             <p v-if="setupError" class="error" role="alert">{{setupError}}</p>
-            <p v-else-if="requestedCount>0"><strong>{{requestedCount}} سؤال</strong><span v-if="setup.seconds" class="muted"> · {{setup.seconds}} ثانية لكل سؤال</span></p>
+            <p v-else-if="requestedCount>0"><strong>{{requestedCount}} سؤال</strong><span v-if="setup.seconds && setup.mode!=='speed'" class="muted"> · {{setup.seconds}} ثانية لكل سؤال</span></p>
             <p v-else class="muted">{{available.length?'حدّد عدد الأسئلة التي تريدها.':'اختر مكتبة فيها أسئلة متاحة للبدء.'}}</p>
             <button class="primary" :disabled="!available.length" type="submit"><Play :size="17"/> ابدأ الاختبار</button>
           </div>

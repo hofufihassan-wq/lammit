@@ -3,7 +3,7 @@ import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { ArrowLeft, ArrowRight, Bookmark, Clock3, Grid2X2, LogOut, Send, UserRound } from '@lucide/vue'
 import NumericKeypad from './NumericKeypad.vue'
 import { isNumericAnswer, numericKind } from './numeric'
-import { answered, duration } from './model'
+import { answerCorrect, answered, duration } from './model'
 const props = defineProps({run:Object,now:Number})
 const emit = defineEmits(['answer','move','mark','submit','exit'])
 const current = computed(() => props.run.questions[props.run.pos])
@@ -12,6 +12,14 @@ const percent = computed(() => Math.round(100*count.value/props.run.questions.le
 const deadline = computed(() => props.run.questionDeadline || props.run.deadline)
 const remaining = computed(() => Math.max(0,Math.ceil((deadline.value-props.now)/1000)))
 const map = ref(false)
+const feedback=ref('')
+const focusMode=computed(()=>['practice','errors'].includes(props.run.mode))
+function reportAnswer() {
+  const value=props.run.answers[current.value.id]
+  if (props.run.immediate && answered(value) && !current.value.manual) {
+    feedback.value=answerCorrect(current.value,value) ? 'إجابة صحيحة' : 'إجابة غير صحيحة'
+  }
+}
 const previousQuestion = computed(() => props.run.questions.findLastIndex((q,i)=>i<props.run.pos && !props.run.expired?.[q.id]))
 const nextQuestion = computed(() => props.run.questions.findIndex((q,i)=>i>props.run.pos && !props.run.expired?.[q.id]))
 const isMarked = id => props.run.options.mark && props.run.marked.includes(id)
@@ -41,6 +49,7 @@ function move(i) {
   cancelAdvance()
   if (!advancing && canMove(i)) {
     advancing=true
+    reportAnswer()
     emit('move',i)
     map.value=false
     advancing=false
@@ -70,7 +79,7 @@ function pressNumber(key) {
 }
 </script>
 <template>
-  <div class="stack quiz">
+  <div class="stack quiz" :class="{'focus-quiz':focusMode}">
     <section class="panel quiz-header">
       <div class="quiz-participant">
         <div
@@ -85,7 +94,7 @@ function pressNumber(key) {
         ><strong aria-hidden="true">{{percent}}٪</strong></div>
         <img v-if="run.avatar" class="avatar" :src="run.avatar" alt="">
         <span v-else-if="!run.options.progress" class="icon-box"><UserRound :size="20"/></span>
-        <div class="quiz-identity"><strong>{{run.name}}</strong><div class="muted">{{run.title}}</div></div>
+        <div class="quiz-identity"><strong>{{run.name}}</strong><div v-if="!focusMode" class="muted">{{run.title}}</div></div>
       </div>
       <div class="quiz-meta">
         <span v-if="run.options.count" class="pill">السؤال {{run.pos+1}} من {{run.questions.length}}</span>
@@ -96,6 +105,7 @@ function pressNumber(key) {
     <button v-if="run.options.map" class="mobile-map" :aria-expanded="map" aria-controls="quiz-map" @click="map=!map"><Grid2X2 :size="17"/> خريطة الأسئلة</button>
     <div class="quiz-grid" :class="{'with-map':run.options.map}">
       <section class="panel stack question-card" :class="{numerical:kind}">
+        <p v-if="feedback" role="status" class="muted practice-feedback">المسألة السابقة · {{feedback}}</p>
         <h2 dir="auto">{{current.text}}</h2>
         <img v-if="current.image" class="question-image" :src="current.image" alt="صورة السؤال">
         <input v-if="kind" ref="numericInput" class="numeric-answer" type="text"
@@ -134,6 +144,9 @@ function pressNumber(key) {
 </template>
 
 <style scoped>
+.focus-quiz .question-card h2 {font-size:clamp(1.45rem,4vw,2.5rem)}
+.focus-quiz .question-card {animation:none}
+.practice-feedback {text-align:center}
 .numerical {animation:none}
 .numerical h2,.numeric-answer {text-align:center}
 .numerical .numeric-answer {font-size:max(20px,1.4rem);max-width:26rem;justify-self:center}
