@@ -30,9 +30,10 @@ import { download, imageFile, load, save } from './storage'
 import { isHexColor, nextTheme, palette, themeLabels } from './appearance'
 import { effectAvailability, femaleAvailable, makeAudioFeedback, narrationAvailable } from './audio-feedback'
 import { audioDefaults, audioSettings, feedbackTier } from './audio-policy'
+import { normalize as normalizeArabic } from './model'
 import { numericDelays } from './numeric'
 import { cleanWheelChance, drawWheelPrize, resultWheel, wheelOptions } from './reward-wheel'
-import { freshLibraries, mergeParticipants, snapshot, starterVersion } from './workspace-data'
+import { freshLibraries, mergeParticipants, migrateParticipants, snapshot, starterVersion, uniqueIds } from './workspace-data'
 
 const state = reactive({ starterVersion, libraries:[], results:[], participants:[], settings:{...preferences}, active:null })
 const page = ref('home'), libId = ref(''), resultId = ref('')
@@ -43,6 +44,7 @@ const audioStatus = computed(() => audioError.value || (narrationAvailable
   ? 'التعليق العربي متاح دون اتصال.'
   : 'تعذّر تحميل بعض مقاطع التعليق العربي.'))
 const editorSection=ref(undefined)
+const questionEditor=ref(null)
 const editor = ref(null), editorKey = ref(0), libraryForm = ref(null), moveTo = ref('')
 const mathOperation = ref(''), mathNumber = ref(0)
 const selected = ref([]), drag = ref(''), questionSearch = ref(''), questionType = ref('')
@@ -102,7 +104,7 @@ const requestedCount=computed(()=>{
 })
 watch(()=>setup.value?.name,value=>{if (value?.trim()) participantError.value=''})
 watch([available,requestedCount],()=>{setupError.value=''})
-const participants = computed(() => [...state.participants].sort((a,b)=>a.name.localeCompare(b.name,'ar')))
+const participants = computed(() => state.participants.filter(person=>!person.archived).sort((a,b)=>a.name.localeCompare(b.name,'ar')))
 const activeAnswered = computed(() => state.active?.questions.filter(q=>answered(state.active.answers[q.id])).length || 0)
 let interval, toastTimer
 let writing = Promise.resolve()
@@ -135,9 +137,9 @@ function saveState() {
   })
 }
 watch(state,persist,{deep:true,flush:'sync'})
-function contains(value,query) { return value.toLowerCase().includes(query.trim().toLowerCase()) }
+function contains(value,query) { return normalizeArabic(value,true).includes(normalizeArabic(query,true)) }
 function statistics(results) {
-  const rows = results.map(summary)
+  const rows = results.map(summary).filter(row=>!row.pending)
   const correct = rows.reduce((n,r)=>n+r.correct,0)
   const answers = rows.reduce((n,r)=>n+r.correct+r.wrong+r.pending,0)
   return {average:rows.length ? Math.round(rows.reduce((n,r)=>n+r.percent,0)/rows.length):0,
@@ -201,7 +203,12 @@ async function showModal(key) {
   await nextTick()
   if (modal.value===key && !dialog.value.open) dialog.value.showModal()
 }
-function close() { dialog.value?.close(); modal.value='' }
+function allowClose() { return modal.value!=='question' || !questionEditor.value?.dirty() || confirm('توجد تعديلات لم تحفظ. إغلاق المحرر؟') }
+function close(force=false) {
+  if (force!==true && !allowClose()) return
+  dialog.value?.close()
+  modal.value=''
+}
 async function attach(event,target) {
   try { target.image = await imageFile(event.target.files[0]); modalError.value='' }
   catch (err) { modalError.value=err.message; toast(err.message) }
@@ -261,7 +268,7 @@ function saveQuestion(q,again) {
   if (index<0) library.value.questions.push(editorSection.value===undefined ? assignMathFolder(q) : {...q,sectionId:editorSection.value})
   else library.value.questions.splice(index,1,assignMathFolder({...q,sectionId:library.value.questions[index].sectionId},library.value.questions[index]))
   changed()
-  if (!again) close()
+  if (!again) close(true)
   toast('تم حفظ السؤال')
 }
 function changed() { library.value.updated=Date.now() }
@@ -289,7 +296,7 @@ function moveQuestions() {
 function configure(ids=[],retry=null,wrong=false,subset=null) {
   setupError.value=participantError.value=''
   const questions=retry?.questions.filter((_,i)=>!wrong || retry.rows[i].state==='wrong')
-  setup.value={mode:wrong ? 'errors' : retry?.mode || 'normal', totalSeconds:retry?.minutes ? Math.round(retry.minutes*60) : 60, immediate:false, name:retry?.name || '',image:retry?.avatar || '',ids:retry?.libraries || ids, size:'all', custom:1,
+  setup.value={mode:wrong ? 'errors' : retry?.mode || 'normal', totalSeconds:retry?.minutes ? Math.round(retry.minutes*60) : 60, immediate:false, participantId:retry?.participantId || '', name:retry?.name || '',image:retry?.avatar || '',ids:retry?.libraries || ids, size:'all', custom:1,
     seconds:retry?.seconds || 0, questionType:'', mathSelection:{}, exact:{},
     options:{...state.settings,shuffle:retry?.options?.shuffle ?? state.settings.shuffle,
       shuffleOptions:retry?.options?.shuffleOptions ?? state.settings.shuffleOptions},
@@ -297,6 +304,7 @@ function configure(ids=[],retry=null,wrong=false,subset=null) {
   page.value='setup'
 }
 function chooseParticipant(item) {
+  setup.value.participantId=item.id
   setup.value.name=item.name
   setup.value.image=item.avatar || ''
 }
@@ -321,12 +329,14 @@ function begin() {
   if (state.active && !confirm('استبدال الاختبار الجاري؟')) return
   const title=form.retry?.title || form.subset?.title || form.ids.map(key=>state.libraries.find(l=>l.id===key)?.name).filter(Boolean).join(' + ')
   const name=form.name.trim().replace(/\s+/gu,' ')
-  const avatar=form.image || participants.value.find(p=>p.name.toLocaleLowerCase('ar')===name.toLocaleLowerCase('ar'))?.avatar || ''
-  state.participants=mergeParticipants(state.participants,[{name,avatar}])
+  const saved=state.participants.find(person=>person.id===form.participantId)
+  const avatar=saved ? saved.avatar : form.image || ''
+  const participantId=saved?.id || id()
+  if (!saved) state.participants.push({id:participantId,name,avatar,archived:false})
   const practice=['practice','errors'].includes(form.mode)
   const options=practice ? {...form.options,map:false,mark:false,numericKeyboard:'site',numericAdvance:form.options.practiceAdvance!==false} : form.options
   state.active=createRun({name,avatar,libraries:[...form.ids],title,questions:available.value,options,limit,seconds,minutes:total/60})
-  Object.assign(state.active,{mode:form.mode,immediate:practice && form.immediate,retryOf:form.retry?.sourceId || ''})
+  Object.assign(state.active,{participantId,mode:form.mode,immediate:practice && form.immediate,retryOf:form.retry?.sourceId || ''})
   now.value=Date.now(); go('quiz')
 }
 function answer(value) {
@@ -387,12 +397,18 @@ async function spinReward(key) {
 }
 function showResult(key,animate=false) { freshResult.value=animate?key:''; resultId.value=key; go('result') }
 function manualGrade(index,correct) {
-  const pending=summary(result.value).pending
-  result.value.rows[index]={state:correct?'correct':'wrong',points:correct?result.value.questions[index].points:0}
-  if (pending && !summary(result.value).pending) {
-    captureReward(result.value)
-    freshResult.value=result.value.id
-    finishSound(result.value)
+  const graded=result.value
+  if (!graded || graded.wheelWinner!=null || savingReward.value || !graded.questions[index]?.manual) return
+  const previous=graded.rows[index]
+  const next={state:correct?'correct':'wrong',points:correct?graded.questions[index].points:0}
+  if (previous.state===next.state) return
+  const pending=summary(graded).pending
+  graded.gradeHistory=[...(graded.gradeHistory || []),{questionId:graded.questions[index].id,previous:previous.state,next:next.state,at:Date.now()}]
+  graded.rows[index]=next
+  if (pending && !summary(graded).pending) {
+    captureReward(graded)
+    freshResult.value=graded.id
+    finishSound(graded)
   }
 }
 function clearResult(item) {
@@ -410,14 +426,14 @@ async function selectBackup(event) {
   try {
     const raw=JSON.parse(await file.text())
     if (raw.version!==1 || !Array.isArray(raw.libraries) || !Array.isArray(raw.results) || typeof raw.settings!=='object' || !raw.settings) throw new Error('صيغة النسخة الاحتياطية غير معروفة.')
-    if (raw.libraries.some(l=>typeof l?.id!=='string' || !Array.isArray(l.questions) || l.questions.some(q=>typeof q?.id!=='string'))) throw new Error('معرّفات المكتبات أو الأسئلة تالفة.')
+    if (!uniqueIds(raw.libraries) || !uniqueIds(raw.results) || raw.libraries.some(l=>!uniqueIds(l.questions))) throw new Error('معرّفات المكتبات أو الأسئلة تالفة.')
     const libraries=raw.libraries.map(l=>{
       const source=l.id===mathLibraryId ? {...l,questions:l.questions.map(q=>({...q,folder:questionFolder(q)}))} : l
       return {...importLibrary(source),id:l.id,updated:Number.isFinite(l.updated)?l.updated:Date.now()}
     })
     const validateRun=(run,completed)=>{
       if (typeof run?.id!=='string' || typeof run.name!=='string' || typeof run.title!=='string' || !Array.isArray(run.libraries) ||
-        !Array.isArray(run.questions) || !run.questions.length || !run.questions.every(q=>typeof q?.id==='string') || !run.answers ||
+        !Array.isArray(run.questions) || !run.questions.length || !uniqueIds(run.questions) || !run.answers ||
         !Object.values(run.answers).every(x=>typeof x==='string') || !Array.isArray(run.marked) || !run.locked ||
         !Number.isFinite(run.started) || !Number.isFinite(run.deadline) || !Number.isInteger(run.pos) || run.pos<0 || run.pos>=run.questions.length ||
         (completed && (!Number.isFinite(run.ended) || !Number.isFinite(run.elapsed) || !Array.isArray(run.rows) ||
@@ -443,9 +459,11 @@ async function selectBackup(event) {
     }
     const results=raw.results.map(r=>validateRun(r,true))
     const active=raw.active?validateRun(raw.active,false):null
-    const collected=mergeParticipants(results.slice().reverse(),active?[active]:[],Array.isArray(raw.participants)?raw.participants:[])
+    const profiles=(Array.isArray(raw.participants) ? raw.participants : []).filter(item=>item && typeof item.name==='string')
       .map(item=>({...item,avatar:safeImage(item.avatar)}))
-    backup.value={libraries,results,active,participants:collected,settings:cleanSettings(raw.settings)}
+    if (!uniqueIds(profiles.filter(item=>item.id!=null))) throw new Error('تحتوي النسخة على معرّفات متسابقين مكررة أو تالفة.')
+    backup.value={libraries,...migrateParticipants({participants:profiles,results,active}),settings:cleanSettings(raw.settings)}
+
     restoreMode.value='merge'; showModal('backup')
   } catch (err) { toast(err.message) }
 }
@@ -510,21 +528,21 @@ watch(currentPalette, styles=>{
 watch(()=>state.settings.font,value=>document.documentElement.style.fontSize=value+'%',{immediate:true})
 async function initialize() {
   let data=await load()
-  if (data?.starterVersion===starterVersion) return data
+  if (data?.starterVersion===starterVersion && data.participantVersion===1) return data
   const existing=data?.libraries || []
   const starters=freshLibraries().filter(starter=>!existing.some(item=>item.id===starter.id))
   const results=data?.results || []
   const active=data?.active || null
   const migrated={
-    starterVersion, libraries:[...existing,...starters], results, active,
-    participants:mergeParticipants(results.slice().reverse(),active?[active]:[],data?.participants),
+    starterVersion, participantVersion:1, libraries:[...existing,...starters],
+    ...migrateParticipants({results,active,participants:data?.participants}),
     settings:cleanSettings(data?.settings)
   }
   try { return {...migrated,revision:await save(migrated,data?.revision || 0)} }
   catch (error) {
     if (error?.code!=='STORAGE_CONFLICT') throw error
     data=await load()
-    if (data?.starterVersion!==starterVersion) throw error
+    if (data?.starterVersion!==starterVersion || data.participantVersion!==1) throw error
     return data
   }
 }
@@ -730,7 +748,7 @@ onUnmounted(()=>{clearInterval(interval);clearTimeout(toastTimer);system.removeE
 
     <footer class="shell footer"><span class="row"><Brain :size="17"/> المسابقات</span><span v-if="saving" role="status">جارٍ حفظ البيانات…</span><span class="footer-credit">المطور حسن</span></footer>
     <div v-if="notice" class="toast" role="status">{{notice}}</div>
-    <dialog ref="dialog" class="dialog" @close="modal=''">
+    <dialog ref="dialog" class="dialog" @cancel="event=>{if(!allowClose()) event.preventDefault()}" @close="modal=''">
       <div class="row between dialog-heading"><h2>{{{library:libraryForm?.id && state.libraries.some(l=>l.id===libraryForm.id)?'تعديل المكتبة':'إنشاء مكتبة', question:editor?'تعديل السؤال':'إضافة سؤال',bulk:'إضافة جماعية',move:'نقل الأسئلة',exit:'الخروج من الاختبار',backup:'استيراد النسخة الاحتياطية'}[modal]}}</h2><button aria-label="إغلاق" @click="close"><X :size="20"/></button></div>
       <form v-if="modal==='library' && libraryForm" class="stack" @submit.prevent="saveLibrary">
         <label>اسم المكتبة<input v-model="libraryForm.name" required autofocus maxlength="100"></label><label>الوصف (اختياري)<textarea v-model="libraryForm.description" rows="2"/></label>
@@ -739,7 +757,7 @@ onUnmounted(()=>{clearInterval(interval);clearTimeout(toastTimer);system.removeE
         <label>صورة المكتبة (اختياري)<input type="file" accept="image/*" @change="attach($event,libraryForm)"></label><div v-if="libraryForm.image" class="row"><img class="attachment" :src="libraryForm.image" alt="صورة المكتبة"><button type="button" @click="libraryForm.image=''">إزالة الصورة</button></div>
         <p v-if="modalError" class="error">{{modalError}}</p><button class="primary" type="submit">حفظ المكتبة</button>
       </form>
-      <QuestionEditor v-if="modal==='question'" :key="editorKey" :initial="editor" @save="saveQuestion" @close="close"/>
+      <QuestionEditor v-if="modal==='question'" ref="questionEditor" :key="editorKey" :initial="editor" @save="saveQuestion" @close="close"/>
       <BulkImport v-if="modal==='bulk'" :existing="library.questions" @import="addQuestions"/>
       <form v-if="modal==='move'" class="stack" @submit.prevent="moveQuestions"><label>المكتبة الوجهة<select v-model="moveTo" required><option value="" disabled>اختر مكتبة</option><option v-for="l in state.libraries.filter(l=>l.id!==libId)" :key="l.id" :value="l.id">{{l.name}}</option></select></label><button class="primary" type="submit">تأكيد النقل</button></form>
       <div v-if="modal==='exit' && state.active" class="stack"><p>{{state.active.options.autosave?'يمكنك استكمال الاختبار من الرئيسية.'+(state.active.seconds?' سيتوقف مؤقت السؤال عند الخروج.':state.active.deadline?' سيستمر المؤقت الإجمالي.':''):'الحفظ التلقائي متوقف. ستُفقد المحاولة إذا أغلقت الصفحة.'}}</p><div class="row wrap"><button class="primary" @click="close();go('home')">الخروج إلى الرئيسية</button><button @click="close">متابعة الاختبار</button></div></div>

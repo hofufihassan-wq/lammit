@@ -9,6 +9,8 @@ import { imageFile } from './storage'
 const props = defineProps({ initial:Object })
 const emit = defineEmits(['save','close'])
 const form = ref(props.initial ? copy(props.initial) : question())
+let saved=JSON.stringify(form.value)
+defineExpose({dirty:()=>JSON.stringify(form.value)!==saved})
 const preview = ref(false)
 const error = ref('')
 const promptInput = ref(null)
@@ -46,6 +48,7 @@ function commit(again) {
   emit('save',copy(form.value),again)
   if (again) {
     form.value = question(form.value.type)
+    saved=JSON.stringify(form.value)
     preview.value = false
     error.value = ''
     promptInput.value.focus()

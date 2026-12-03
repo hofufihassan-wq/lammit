@@ -14,7 +14,7 @@ const imageError = ref('')
 let imageRequest = 0
 
 const showFields = computed(() => adding.value || !props.participants.length ||
-  Boolean(props.form.name && !props.participants.some(participant=>participant.name===props.form.name)))
+  !props.participants.some(participant=>participant.id===props.form.participantId))
 
 function choose(participant) {
   imageRequest++
@@ -26,6 +26,7 @@ async function add() {
   if (!adding.value) {
     imageRequest++
     imageError.value=''
+    props.form.participantId=''
     props.form.name=''
     props.form.image=''
     adding.value=true
@@ -58,13 +59,13 @@ function removeImage() {
 <template>
   <div class="participant-picker stack">
     <div v-if="participants.length" class="participant-grid" role="group" aria-label="المتسابقون المحفوظون">
-      <button v-for="participant in participants" :key="participant.name" type="button" class="participant-card"
-        :class="{selected:!showFields && form.name===participant.name}"
-        :aria-pressed="!showFields && form.name===participant.name" @click="choose(participant)">
+      <button v-for="participant in participants" :key="participant.id" type="button" class="participant-card"
+        :class="{selected:!showFields && form.participantId===participant.id}"
+        :aria-pressed="!showFields && form.participantId===participant.id" @click="choose(participant)">
         <img v-if="participant.avatar" class="participant-photo" :src="participant.avatar" alt="">
         <span v-else class="participant-avatar" aria-hidden="true"><UserRound :size="20"/></span>
         <span class="participant-name" dir="auto">{{participant.name}}</span>
-        <Check v-if="!showFields && form.name===participant.name" class="participant-check" :size="16" aria-hidden="true"/>
+        <Check v-if="!showFields && form.participantId===participant.id" class="participant-check" :size="16" aria-hidden="true"/>
       </button>
       <button type="button" class="participant-card add-card" :class="{selected:showFields}" :aria-pressed="showFields" @click="add">
         <span class="participant-avatar" aria-hidden="true"><UserRoundPlus :size="20"/></span>

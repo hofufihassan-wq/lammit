@@ -119,11 +119,15 @@ const print = () => window.print()
             <div v-if="correctAnswer(q)"><dt>الإجابة الصحيحة</dt><dd dir="auto">{{correctAnswer(q)}}</dd></div>
           </dl>
           <p v-if="settings.explanations && q.explanation" class="muted review-explanation">{{q.explanation}}</p>
-          <div v-if="q.manual && result.answers[q.id]?.trim()" class="row wrap"><button @click="emit('grade',i,true)">اعتماد كإجابة صحيحة</button><button @click="emit('grade',i,false)">اعتماد كإجابة خاطئة</button></div>
+          <div v-if="result.wheelWinner==null && !savingReward && q.manual && result.answers[q.id]?.trim()" class="row wrap"><button @click="emit('grade',i,true)">اعتماد كإجابة صحيحة</button><button @click="emit('grade',i,false)">اعتماد كإجابة خاطئة</button></div>
         </article>
       </div>
       <p v-else class="panel muted">لا توجد إجابات بهذه الحالة.</p>
     </section>
+    <details v-if="result.gradeHistory?.length" class="panel">
+      <summary>سجل تعديلات التصحيح اليدوي</summary>
+      <ul><li v-for="(change,index) in result.gradeHistory" :key="index">{{date(change.at)}} · {{statuses[change.previous]}} ← {{statuses[change.next]}}</li></ul>
+    </details>
     <div class="row wrap result-actions"><button class="primary" @click="emit('retry',false)"><RotateCcw :size="17"/> إعادة الاختبار</button><button :disabled="!totals.wrong" @click="emit('retry',true)">اختبار الأسئلة الخاطئة</button><button @click="print"><Printer :size="17"/> طباعة النتيجة</button><button @click="emit('go','history')">سجل الاختبارات</button><button @click="emit('go','home')">الرئيسية <ArrowLeft :size="17"/></button></div>
   </div>
 </template>

@@ -29,3 +29,9 @@ test('expiration locks only the current question and moves to the next before fi
   advanceQuestionClock(testRun,2,2000)
   assert.equal(expireQuestion(testRun,3000),'finish')
 })
+
+test('last question timeout returns to an unanswered available item only when back is allowed',()=>{
+  const testRun={...run(1),options:{back:true},answers:{a:'1'}}
+  advanceQuestionClock(testRun,2,1000)
+  assert.equal(expireQuestion(testRun,2000),1)
+})

@@ -21,5 +21,8 @@ export function expireQuestion(run,now=Date.now()) {
   run.expired[current]=true
   pauseQuestionClock(run,now)
   const next=run.questions.findIndex((q,i)=>i>run.pos && !run.expired[q.id])
-  return next<0 ? 'finish' : next
+  if (next>=0) return next
+  const earlier=run.options?.back ? run.questions.findIndex((q,i)=>
+    i<run.pos && !run.expired[q.id] && !run.answers?.[q.id]?.trim()) : -1
+  return earlier>=0 ? earlier : 'finish'
 }
