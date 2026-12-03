@@ -5,7 +5,9 @@ import {
   Copy, Download, FileQuestion, GripVertical, History, House, Moon, Pencil, Play, Plus, Search,
   Settings, Sun, Trash2, Upload, X
 } from '@lucide/vue'
+import ParticipantsView from './ParticipantsView.vue'
 import LibrarySections from './LibrarySections.vue'
+import { trainingTemplate } from './training'
 import TrainingBuilder from './TrainingBuilder.vue'
 import HomeDashboard from './HomeDashboard.vue'
 import QuestionEditor from './QuestionEditor.vue'
@@ -35,7 +37,7 @@ import { numericDelays } from './numeric'
 import { cleanWheelChance, drawWheelPrize, resultWheel, wheelOptions } from './reward-wheel'
 import { freshLibraries, mergeParticipants, migrateParticipants, snapshot, starterVersion, uniqueIds } from './workspace-data'
 
-const state = reactive({ starterVersion, libraries:[], results:[], participants:[], settings:{...preferences}, active:null })
+const state = reactive({ starterVersion, trainingTemplates:[], libraries:[], results:[], participants:[], settings:{...preferences}, active:null })
 const page = ref('home'), libId = ref(''), resultId = ref('')
 const modal = ref(''), dialog = ref(null), modalError = ref(''), ready = ref(false), notice = ref(''), storageError = ref('')
 const saving = ref(false), audioError = ref('')
@@ -48,6 +50,8 @@ const questionEditor=ref(null)
 const editor = ref(null), editorKey = ref(0), libraryForm = ref(null), moveTo = ref('')
 const mathOperation = ref(''), mathNumber = ref(0)
 const selected = ref([]), drag = ref(''), questionSearch = ref(''), questionType = ref('')
+const questionDifficulty=ref(''), questionTag=ref('')
+const copyingQuestions=ref(false)
 const libSearch = ref(''), libSort = ref('new')
 const historySearch = ref(''), historyLibrary = ref(''), historyDate = ref(''), historySort = ref('new')
 const now = ref(Date.now())
@@ -73,11 +77,13 @@ const filteredLibraries = computed(() => state.libraries.filter(l=>contains(l.na
   .sort((a,b)=>libSort.value==='name'?a.name.localeCompare(b.name,'ar'):libSort.value==='size'?b.questions.length-a.questions.length:b.updated-a.updated))
 const isMath = computed(()=>library.value?.id===mathLibraryId)
 const folderName = computed(()=>mathOperations.find(item=>item.id===mathOperation.value)?.title || 'أسئلة أخرى')
-const exploreMath = computed(()=>isMath.value && !mathNumber.value && mathOperation.value!=='other' && !questionSearch.value.trim() && !questionType.value)
+const exploreMath = computed(()=>isMath.value && !mathNumber.value && mathOperation.value!=='other' && !questionSearch.value.trim() && !questionType.value && !questionDifficulty.value && !questionTag.value)
 const questionScope = computed(() => (library.value?.questions || []).map((q,i)=>({q,i}))
   .filter(({q})=>!isMath.value || inMathFolder(q,mathOperation.value,mathNumber.value)))
 const filteredQuestions = computed(() => questionScope.value
-  .filter(({q})=>contains(q.text,questionSearch.value) && (!questionType.value || q.type===questionType.value)))
+  .filter(({q})=>contains(q.text,questionSearch.value) && (!questionType.value || q.type===questionType.value) &&
+    (!questionDifficulty.value || q.difficulty===questionDifficulty.value) &&
+    contains((q.category || '')+' '+(q.tags || ''),questionTag.value)))
 
 const history = computed(() => state.results.filter(r=>contains(r.name,historySearch.value) && contains(r.title,historyLibrary.value) &&
   (!historyDate.value || new Date(r.ended).toLocaleDateString('sv-SE')===historyDate.value))
@@ -89,7 +95,7 @@ const available = computed(() => {
   if (!form) return []
   if (form.retry) return filterQuestionsByType(form.retry.questions,form.questionType)
   if (form.subset) return filterQuestionsByType(form.subset.questions,form.questionType,form.ids[0])
-  return selectedQuizQuestions(state.libraries,form)
+  return selectedQuizQuestions(state.libraries,form,true)
 })
 watch(available,questions=>{
   const form=setup.value
@@ -179,6 +185,7 @@ function setMathFolder(operation='',number=0) {
   selected.value=[]
   questionSearch.value=''
   questionType.value=''
+  questionDifficulty.value=questionTag.value=''
   window.scrollTo(0,0)
 }
 function openLibrary(key) {
@@ -212,6 +219,19 @@ function close(force=false) {
 async function attach(event,target) {
   try { target.image = await imageFile(event.target.files[0]); modalError.value='' }
   catch (err) { modalError.value=err.message; toast(err.message) }
+}
+function saveParticipant(person) {
+  const index=state.participants.findIndex(item=>item.id===person.id)
+  if (index<0) state.participants.push(person)
+  else state.participants.splice(index,1,person)
+}
+function removeParticipant(key) {
+  if (state.active?.participantId===key || state.results.some(run=>run.participantId===key)) return
+  state.participants=state.participants.filter(person=>person.id!==key)
+}
+function saveTrainingTemplate(template) {
+  state.trainingTemplates.push({id:id(),...trainingTemplate(template)})
+  toast('تم حفظ القالب')
 }
 function saveTraining({title,target,questions}) {
   let destination=state.libraries.find(item=>item.id===target)
@@ -276,8 +296,15 @@ function addQuestions(questions) { library.value.questions.push(...questions.map
 function duplicateQuestion(q,i) { library.value.questions.splice(i+1,0,assignMathFolder({...copy(q),id:id()},q)); changed() }
 function deleteQuestions(ids) {
   if (!confirm('حذف '+ids.length+' من الأسئلة المحددة؟')) return
+  library.value.questionTrash=[...(library.value.questionTrash || []),...library.value.questions.filter(q=>ids.includes(q.id))]
   library.value.questions=library.value.questions.filter(q=>!ids.includes(q.id))
   selected.value=selected.value.filter(key=>!ids.includes(key)); changed()
+}
+function restoreQuestion(question) {
+  const existing=library.value.sections?.some(section=>section.id===question.sectionId)
+  library.value.questions.push(question.sectionId && !existing ? {...question,sectionId:''} : question)
+  library.value.questionTrash=library.value.questionTrash.filter(item=>item.id!==question.id)
+  changed()
 }
 function reorder(key,index) {
   const list=[...library.value.questions]
@@ -289,8 +316,9 @@ function reorder(key,index) {
 function moveQuestions() {
   const target=state.libraries.find(l=>l.id===moveTo.value)
   if (!target) return
-  target.questions.push(...library.value.questions.filter(q=>selected.value.includes(q.id)).map(q=>({...q,sectionId:''})))
-  library.value.questions=library.value.questions.filter(q=>!selected.value.includes(q.id))
+  const moving=library.value.questions.filter(q=>selected.value.includes(q.id))
+  target.questions.push(...moving.map(q=>({...q,id:copyingQuestions.value?id():q.id,sectionId:''})))
+  if (!copyingQuestions.value) library.value.questions=library.value.questions.filter(q=>!selected.value.includes(q.id))
   target.updated=Date.now(); changed(); selected.value=[]; close()
 }
 function configure(ids=[],retry=null,wrong=false,subset=null) {
@@ -328,14 +356,14 @@ function begin() {
   }
   if (state.active && !confirm('استبدال الاختبار الجاري؟')) return
   const title=form.retry?.title || form.subset?.title || form.ids.map(key=>state.libraries.find(l=>l.id===key)?.name).filter(Boolean).join(' + ')
-  const name=form.name.trim().replace(/\s+/gu,' ')
   const saved=state.participants.find(person=>person.id===form.participantId)
+  const name=saved?.name || form.name.trim().replace(/\s+/gu,' ')
   const avatar=saved ? saved.avatar : form.image || ''
   const participantId=saved?.id || id()
   if (!saved) state.participants.push({id:participantId,name,avatar,archived:false})
   const practice=['practice','errors'].includes(form.mode)
   const options=practice ? {...form.options,map:false,mark:false,numericKeyboard:'site',numericAdvance:form.options.practiceAdvance!==false} : form.options
-  state.active=createRun({name,avatar,libraries:[...form.ids],title,questions:available.value,options,limit,seconds,minutes:total/60})
+  state.active=createRun({name,avatar,libraries:[...form.ids],title,questions:available.value.map(q=>({...q,libraryId:q.libraryId || (form.ids.length===1 ? form.ids[0] : undefined)})),options,limit,seconds,minutes:total/60})
   Object.assign(state.active,{participantId,mode:form.mode,immediate:practice && form.immediate,retryOf:form.retry?.sourceId || ''})
   now.value=Date.now(); go('quiz')
 }
@@ -462,7 +490,10 @@ async function selectBackup(event) {
     const profiles=(Array.isArray(raw.participants) ? raw.participants : []).filter(item=>item && typeof item.name==='string')
       .map(item=>({...item,avatar:safeImage(item.avatar)}))
     if (!uniqueIds(profiles.filter(item=>item.id!=null))) throw new Error('تحتوي النسخة على معرّفات متسابقين مكررة أو تالفة.')
-    backup.value={libraries,...migrateParticipants({participants:profiles,results,active}),settings:cleanSettings(raw.settings)}
+    const templates=raw.trainingTemplates ?? []
+    if (!uniqueIds(templates)) throw new Error('تحتوي النسخة على قوالب بمعرّفات غير صالحة.')
+    const trainingTemplates=templates.map(item=>({id:item.id,...trainingTemplate(item)}))
+    backup.value={libraries,trainingTemplates,...migrateParticipants({participants:profiles,results,active}),settings:cleanSettings(raw.settings)}
 
     restoreMode.value='merge'; showModal('backup')
   } catch (err) { toast(err.message) }
@@ -493,7 +524,7 @@ function restore() {
     if (!confirm('استبدال جميع البيانات الحالية بالنسخة الاحتياطية؟')) return
     Object.assign(state,data)
   } else {
-    for (const key of ['libraries','results']) {
+    for (const key of ['libraries','results','trainingTemplates']) {
       const existing=new Set(state[key].map(item=>item.id))
       state[key].push(...data[key].filter(item=>{if(existing.has(item.id)) return false;existing.add(item.id);return true}))
     }
@@ -555,6 +586,7 @@ onMounted(async()=>{
     const stored=await initialize()
     revision=stored.revision || 0
     state.libraries=stored.libraries
+    state.trainingTemplates=stored.trainingTemplates || []
     state.results=stored.results
     state.participants=stored.participants || []
     state.active=stored.active
@@ -587,9 +619,15 @@ onUnmounted(()=>{clearInterval(interval);clearTimeout(toastTimer);system.removeE
       <HomeDashboard v-else-if="page==='home'" :libraries="state.libraries" :results="state.results"
         :participants="state.participants" :active="state.active" @start="configure()" @libraries="go('libraries')"
         @resume="go('quiz')" @open-library="openLibrary" @result="showResult($event)"
-        @history="go('history')" @create-library="editLibrary()"/>
+        @history="go('history')" @practice="configure();setup.mode='practice'" @custom="go('training')" @people="go('participants')" @create-library="editLibrary()"/>
 
-      <TrainingBuilder v-else-if="page==='training'" :libraries="state.libraries" @save="saveTraining" @start="startTraining"/>
+      <ParticipantsView v-else-if="page==='participants'" :participants="state.participants" :libraries="state.libraries"
+        :results="state.results" :active="state.active" @save="saveParticipant" @remove="removeParticipant"
+        @open-result="showResult" @train-errors="run=>configure([],run,true)"/>
+
+      <TrainingBuilder v-else-if="page==='training'" :libraries="state.libraries" :templates="state.trainingTemplates"
+        @save-template="saveTrainingTemplate" @delete-template="key=>state.trainingTemplates=state.trainingTemplates.filter(item=>item.id!==key)"
+        @save="saveTraining" @start="startTraining"/>
 
       <template v-else-if="page==='libraries'">
         <div class="page-title row between wrap"><div><h1>مكتباتي</h1><p class="muted">أنشئ مكتباتك الخاصة ونظّم أسئلتك.</p></div><div class="row wrap"><button @click="go('training')">إنشاء تدريب مخصص</button><label class="button"><Upload :size="17"/> استيراد مكتبة <input class="sr-only" type="file" accept=".json" @change="importLibraries"></label><button class="primary" @click="editLibrary()"><Plus :size="17"/> إنشاء مكتبة</button></div></div>
@@ -615,7 +653,16 @@ onUnmounted(()=>{clearInterval(interval);clearTimeout(toastTimer);system.removeE
         <div class="page-title row between wrap"><div><h1>{{isMath && mathNumber ? 'جدول '+arabicNumber.format(mathNumber)+' · '+folderName : isMath && mathOperation ? folderName : library.name}}</h1>
           <p class="muted">{{isMath && mathOperation ? arabicNumber.format(questionScope.length)+' سؤالًا' : library.description || library.questions.length+' سؤال'}}</p></div><div class="row wrap"><button v-if="isMath && mathNumber" :disabled="!questionScope.length" @click="startTableTest"><Play :size="17"/> اختبر هذا الجدول</button><button @click="showModal('bulk')"><Upload :size="17"/> إضافة جماعية</button><button class="primary" @click="editQuestion()"><Plus :size="17"/> إضافة سؤال</button></div></div>
         <div class="toolbar row wrap"><button @click="go('sections')">إدارة الأقسام</button><label class="search grow"><Search :size="18"/><input v-model="questionSearch" aria-label="بحث في الأسئلة" placeholder="بحث في الأسئلة"></label><label class="inline">نوع السؤال<select v-model="questionType"><option value="">الكل</option><option v-for="(label,key) in labels" :key="key" :value="key">{{label}}</option></select></label></div>
-        <div v-if="selected.length" class="panel row wrap"><strong>{{selected.length}} محدد</strong><button :disabled="state.libraries.length<2" @click="moveTo='';showModal('move')">نقل إلى مكتبة أخرى</button><button @click="deleteQuestions(selected)">حذف المحدد</button></div>
+        <div class="row wrap toolbar">
+          <label>الصعوبة<select v-model="questionDifficulty"><option value="">الكل</option><option value="easy">سهل</option><option value="medium">متوسط</option><option value="hard">صعب</option></select></label>
+          <label>تصنيف أو وسم<input v-model="questionTag"></label>
+          <button v-if="!exploreMath && filteredQuestions.length" @click="selected=[...new Set([...selected,...filteredQuestions.map(item=>item.q.id)])]">تحديد النتائج المعروضة</button>
+        </div>
+        <details v-if="library.questionTrash?.length" class="panel">
+          <summary>سلة الأسئلة · {{library.questionTrash.length}}</summary>
+          <div v-for="q in library.questionTrash" :key="q.id" class="row wrap between"><span>{{q.text}}</span><button @click="restoreQuestion(q)">استرجاع السؤال</button></div>
+        </details>
+        <div v-if="selected.length" class="panel row wrap"><strong>{{selected.length}} محدد</strong><button :disabled="state.libraries.length<2" @click="copyingQuestions=false;moveTo='';showModal('move')">نقل إلى مكتبة أخرى</button><button :disabled="state.libraries.length<2" @click="copyingQuestions=true;moveTo='';showModal('move')">نسخ إلى مكتبة أخرى</button><button @click="deleteQuestions(selected)">حذف المحدد</button></div>
         <Transition name="folder-content" mode="out-in">
           <MathFolders v-if="exploreMath" :key="mathOperation || 'operations'" :questions="library.questions" :operation="mathOperation"
             @open-operation="setMathFolder($event)" @open-number="setMathFolder(mathOperation,$event)"/>
@@ -749,7 +796,7 @@ onUnmounted(()=>{clearInterval(interval);clearTimeout(toastTimer);system.removeE
     <footer class="shell footer"><span class="row"><Brain :size="17"/> المسابقات</span><span v-if="saving" role="status">جارٍ حفظ البيانات…</span><span class="footer-credit">المطور حسن</span></footer>
     <div v-if="notice" class="toast" role="status">{{notice}}</div>
     <dialog ref="dialog" class="dialog" @cancel="event=>{if(!allowClose()) event.preventDefault()}" @close="modal=''">
-      <div class="row between dialog-heading"><h2>{{{library:libraryForm?.id && state.libraries.some(l=>l.id===libraryForm.id)?'تعديل المكتبة':'إنشاء مكتبة', question:editor?'تعديل السؤال':'إضافة سؤال',bulk:'إضافة جماعية',move:'نقل الأسئلة',exit:'الخروج من الاختبار',backup:'استيراد النسخة الاحتياطية'}[modal]}}</h2><button aria-label="إغلاق" @click="close"><X :size="20"/></button></div>
+      <div class="row between dialog-heading"><h2>{{{library:libraryForm?.id && state.libraries.some(l=>l.id===libraryForm.id)?'تعديل المكتبة':'إنشاء مكتبة', question:editor?'تعديل السؤال':'إضافة سؤال',bulk:'إضافة جماعية',move:copyingQuestions?'نسخ الأسئلة':'نقل الأسئلة',exit:'الخروج من الاختبار',backup:'استيراد النسخة الاحتياطية'}[modal]}}</h2><button aria-label="إغلاق" @click="close"><X :size="20"/></button></div>
       <form v-if="modal==='library' && libraryForm" class="stack" @submit.prevent="saveLibrary">
         <label>اسم المكتبة<input v-model="libraryForm.name" required autofocus maxlength="100"></label><label>الوصف (اختياري)<textarea v-model="libraryForm.description" rows="2"/></label>
         <LibraryIconPicker v-model="libraryForm.icon" :color="libraryForm.color"/>
@@ -759,7 +806,7 @@ onUnmounted(()=>{clearInterval(interval);clearTimeout(toastTimer);system.removeE
       </form>
       <QuestionEditor v-if="modal==='question'" ref="questionEditor" :key="editorKey" :initial="editor" @save="saveQuestion" @close="close"/>
       <BulkImport v-if="modal==='bulk'" :existing="library.questions" @import="addQuestions"/>
-      <form v-if="modal==='move'" class="stack" @submit.prevent="moveQuestions"><label>المكتبة الوجهة<select v-model="moveTo" required><option value="" disabled>اختر مكتبة</option><option v-for="l in state.libraries.filter(l=>l.id!==libId)" :key="l.id" :value="l.id">{{l.name}}</option></select></label><button class="primary" type="submit">تأكيد النقل</button></form>
+      <form v-if="modal==='move'" class="stack" @submit.prevent="moveQuestions"><label>المكتبة الوجهة<select v-model="moveTo" required><option value="" disabled>اختر مكتبة</option><option v-for="l in state.libraries.filter(l=>l.id!==libId)" :key="l.id" :value="l.id">{{l.name}}</option></select></label><button class="primary" type="submit">{{copyingQuestions?'تأكيد النسخ':'تأكيد النقل'}}</button></form>
       <div v-if="modal==='exit' && state.active" class="stack"><p>{{state.active.options.autosave?'يمكنك استكمال الاختبار من الرئيسية.'+(state.active.seconds?' سيتوقف مؤقت السؤال عند الخروج.':state.active.deadline?' سيستمر المؤقت الإجمالي.':''):'الحفظ التلقائي متوقف. ستُفقد المحاولة إذا أغلقت الصفحة.'}}</p><div class="row wrap"><button class="primary" @click="close();go('home')">الخروج إلى الرئيسية</button><button @click="close">متابعة الاختبار</button></div></div>
       <div v-if="modal==='backup'" class="stack"><p>{{backup.libraries.length}} مكتبة · {{backup.results.length}} نتيجة</p><label class="check"><input v-model="restoreMode" type="radio" value="merge">دمج البيانات مع الاحتفاظ بالإعدادات الحالية</label><label class="check"><input v-model="restoreMode" type="radio" value="replace">استبدال البيانات والإعدادات</label><button class="primary" @click="restore">تأكيد الاستيراد</button></div>
     </dialog>

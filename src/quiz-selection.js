@@ -104,7 +104,10 @@ export function quizLibraryQuestions(library,form={}) {
   return exact ? formatted.filter(q=>exact.has(q.sourceId || q.id)) : formatted
 }
 
-export function selectedQuizQuestions(libraries,form={}) {
+export function selectedQuizQuestions(libraries,form={},withLibraryId=false) {
   const byId=new Map(libraries.map(library=>[library.id,library]))
-  return [...new Set(form.ids || [])].flatMap(id=>quizLibraryQuestions(byId.get(id),form))
+  return [...new Set(form.ids || [])].flatMap(id=>{
+    const questions=quizLibraryQuestions(byId.get(id),form)
+    return withLibraryId ? questions.map(question=>({...question,libraryId:id})) : questions
+  })
 }

@@ -71,3 +71,23 @@ export function manualTraining(text) {
     return materialize(item)
   })
 }
+
+export function trainingTemplate(input={}) {
+  const operations=Object.fromEntries(trainingOperations.map((operation,index)=>{
+    const saved=input.options?.operations?.[operation.id]
+    return [operation.id,{
+      enabled:typeof saved?.enabled==='boolean' ? saved.enabled : index===0,
+      first:typeof saved?.first==='string' ? saved.first.slice(0,3000) : '1..10',
+      second:typeof saved?.second==='string' ? saved.second.slice(0,3000) : '1..10'
+    }]
+  }))
+  const count=input.options?.count
+  return {
+    title:typeof input.title==='string' && input.title.trim() ? input.title.trim().slice(0,100) : 'تدريب مخصص',
+    mode:input.mode==='manual' ? 'manual' : 'generate',
+    manual:typeof input.manual==='string' ? input.manual.slice(0,50000) : '',
+    options:{operations,count:Number.isInteger(count) && count>=1 && count<=maxQuestions ? count : 10,
+      shuffle:input.options?.shuffle===true,repeat:input.options?.repeat===true,
+      negative:input.options?.negative===true,fractions:input.options?.fractions===true}
+  }
+}

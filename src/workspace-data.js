@@ -50,6 +50,7 @@ export function snapshot(state) {
   return copy({
     starterVersion:state.starterVersion, participantVersion:1,
     libraries:state.libraries,
+    trainingTemplates:state.trainingTemplates || [],
     results:state.results,
     participants:state.participants,
     settings:state.settings,

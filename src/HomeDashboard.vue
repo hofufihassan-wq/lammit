@@ -1,9 +1,10 @@
 <script setup>
-import { computed } from 'vue'
+import { computed, ref } from 'vue'
 import { ArrowLeft, BookOpen, ChartNoAxesCombined, ClipboardCheck, FileQuestion, History, Play, Plus, Users } from '@lucide/vue'
 import LibraryIcon from './LibraryIcon.vue'
 import quizArtwork from './assets/hero.webp'
 import { arabicNumber } from './library-folders'
+import { sectionPerformance } from './performance'
 import { answered, date, summary } from './model'
 
 const props = defineProps({
@@ -12,14 +13,17 @@ const props = defineProps({
   participants:{type:Array,required:true},
   active:Object
 })
-const emit = defineEmits(['start','libraries','resume','open-library','result','history','create-library'])
+const emit = defineEmits(['start','libraries','resume','open-library','result','history','create-library','practice','custom','people'])
+const person=ref('')
+const visibleResults=computed(()=>props.results.filter(run=>!person.value || run.participantId===person.value))
+const weaknesses=computed(()=>sectionPerformance(visibleResults.value,props.libraries).filter(group=>group.percent<100).slice(0,3))
 const metrics = computed(() => [
   {label:'المكتبات',count:props.libraries.length,icon:BookOpen,tone:'var(--accent-text)'},
   {label:'الأسئلة',count:props.libraries.reduce((sum,library)=>sum+library.questions.length,0),icon:FileQuestion,tone:'var(--accent-text)'},
   {label:'الاختبارات المسلّمة',count:props.results.length,icon:ClipboardCheck,tone:'var(--good)'},
   {label:'المتسابقون المحفوظون',count:props.participants.length,icon:Users,tone:'var(--warn)'}
 ])
-const resultsByDate = computed(() => [...props.results].sort((left,right)=>right.ended-left.ended)
+const resultsByDate = computed(() => [...visibleResults.value].sort((left,right)=>right.ended-left.ended)
   .map(result=>({result,score:summary(result)})))
 const scored = computed(() => resultsByDate.value.filter(({score})=>!score.pending))
 const scoreTrend = computed(() => scored.value.slice(0,8).reverse())
@@ -55,6 +59,16 @@ const percent = number => arabicNumber.format(number)+'٪'
       <button class="primary" @click="emit('resume')">استكمال الاختبار <ArrowLeft :size="16"/></button>
     </section>
 
+    <div class="panel row wrap between">
+      <div class="row wrap">
+        <button @click="emit('practice')">التدريب السريع</button>
+        <button @click="emit('custom')">إنشاء تدريب مخصص</button>
+        <button @click="emit('people')">إدارة المتسابقين</button>
+      </div>
+      <label v-if="participants.length">إحصائيات المتسابق
+        <select v-model="person"><option value="">الجميع</option><option v-for="item in participants" :key="item.id" :value="item.id">{{item.name}}</option></select>
+      </label>
+    </div>
     <dl class="dashboard-metrics" aria-label="ملخص النشاط">
       <div v-for="metric in metrics" :key="metric.label" class="panel dashboard-metric" :style="{'--metric-tint':metric.tone}">
         <dt>{{metric.label}}</dt>
@@ -126,6 +140,10 @@ const percent = number => arabicNumber.format(number)+'٪'
       </section>
     </div>
 
+    <section v-if="weaknesses.length" class="panel stack">
+      <h2>أقسام تحتاج تدريبًا</h2>
+      <ul><li v-for="group in weaknesses" :key="group.label">{{group.label}} · {{percent(group.percent)}}</li></ul>
+    </section>
     <section class="panel dashboard-libraries" aria-labelledby="dashboard-libraries-title">
       <div class="dashboard-panel-heading">
         <span class="icon-box" aria-hidden="true"><BookOpen :size="19"/></span>

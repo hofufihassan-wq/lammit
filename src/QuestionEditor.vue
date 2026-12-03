@@ -26,8 +26,8 @@ const symbols = [
 
 function changeType(event) {
   const next = question(event.target.value)
-  const {id,text,image,points,note,explanation} = form.value
-  form.value = {...next,id,text,image,points,note,explanation}
+  const {id,text,image,points,note,explanation,difficulty,category,tags} = form.value
+  form.value = {...next,id,text,image,points,note,explanation,difficulty,category,tags}
 }
 function insertSymbol(symbol) {
   const input = promptInput.value
@@ -68,6 +68,12 @@ function commit(again) {
       <label>الدرجة<input v-model.number="form.points" type="number" min="0.01" step="any" required></label>
     </div>
 
+    <details class="editor-section">
+      <summary>الصعوبة والتصنيف والوسوم</summary>
+      <label>الصعوبة<select v-model="form.difficulty"><option :value="undefined">غير محددة</option><option value="easy">سهل</option><option value="medium">متوسط</option><option value="hard">صعب</option></select></label>
+      <label>التصنيف<input v-model="form.category" maxlength="100"></label>
+      <label>الوسوم<input v-model="form.tags" maxlength="200" placeholder="مثال: مراجعة، أسبوع ١"></label>
+    </details>
     <section class="editor-section stack" aria-label="كتابة السؤال">
       <div class="row between wrap">
         <label for="question-editor-prompt">نص السؤال</label>

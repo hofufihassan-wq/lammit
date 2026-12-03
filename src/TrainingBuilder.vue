@@ -1,16 +1,26 @@
 <script setup>
 import { ref } from 'vue'
-import { generateTraining, manualTraining, trainingOperations } from './training'
+import { generateTraining, manualTraining, trainingOperations, trainingTemplate } from './training'
 import { isNumericAnswer } from './numeric'
 
-defineProps({libraries:Array})
-const emit=defineEmits(['save','start'])
-const mode=ref('generate')
-const manual=ref('')
-const options=ref({
-  operations:Object.fromEntries(trainingOperations.map((op,index)=>[op.id,{enabled:index===0,first:'1..10',second:'1..10'}])),
-  count:10,shuffle:false,repeat:false,negative:false,fractions:false
-})
+const props=defineProps({libraries:Array,templates:Array})
+const emit=defineEmits(['save','start','save-template','delete-template'])
+const initial=trainingTemplate()
+const mode=ref(initial.mode)
+const manual=ref(initial.manual)
+const options=ref(initial.options)
+const templateId=ref('')
+function applyTemplate() {
+  const saved=props.templates.find(item=>item.id===templateId.value)
+  if (!saved) return
+  const form=trainingTemplate(saved)
+  mode.value=form.mode
+  manual.value=form.manual
+  options.value=form.options
+  title.value=form.title
+  preview.value=[]
+  error.value=''
+}
 const preview=ref([])
 const error=ref('')
 const title=ref('تدريب مخصص')
@@ -32,6 +42,10 @@ function finish(action) {
 <template>
   <section class="stack">
     <div class="page-title"><h1>إنشاء تدريب مخصص</h1></div>
+    <div v-if="templates.length" class="panel row wrap">
+      <label class="grow">قالب تدريب<select v-model="templateId" @change="applyTemplate"><option value="">اختر قالبًا</option><option v-for="saved in templates" :key="saved.id" :value="saved.id">{{saved.title}}</option></select></label>
+      <button v-if="templateId" type="button" @click="emit('delete-template',templateId);templateId=''">حذف القالب</button>
+    </div>
     <form class="panel stack" @submit.prevent="prepare">
       <label>طريقة الإدخال<select v-model="mode"><option value="generate">توليد من الأرقام</option><option value="manual">كتابة المسائل يدويًا</option></select></label>
       <label v-if="mode==='manual'">المسائل اليدوية
@@ -72,6 +86,7 @@ function finish(action) {
       <div class="row wrap">
         <button type="button" class="primary" @click="finish('start')">بدء التدريب دون حفظ</button>
         <button type="button" @click="finish('save')">حفظ في المكتبة</button>
+        <button type="button" @click="emit('save-template',trainingTemplate({title,mode,manual,options}))">حفظ الإعدادات كقالب</button>
       </div>
     </div>
     <p v-if="error" class="error" role="alert">{{error}}</p>
