@@ -5,6 +5,7 @@ import {
   Copy, Download, FileQuestion, GripVertical, History, House, Moon, Pencil, Play, Plus, Search,
   Settings, Sun, Trash2, Upload, X
 } from '@lucide/vue'
+import TrainingBuilder from './TrainingBuilder.vue'
 import HomeDashboard from './HomeDashboard.vue'
 import QuestionEditor from './QuestionEditor.vue'
 import BulkImport from './BulkImport.vue'
@@ -201,6 +202,22 @@ function close() { dialog.value?.close(); modal.value='' }
 async function attach(event,target) {
   try { target.image = await imageFile(event.target.files[0]); modalError.value='' }
   catch (err) { modalError.value=err.message; toast(err.message) }
+}
+function saveTraining({title,target,questions}) {
+  let destination=state.libraries.find(item=>item.id===target)
+  if (!destination) {
+    destination={id:id(),name:title,description:'',color:accents[0],icon:'calculator',image:'',questions:[],updated:Date.now()}
+    state.libraries.push(destination)
+    destination=state.libraries.at(-1)
+  }
+  destination.questions.push(...copy(questions))
+  destination.updated=Date.now()
+  openLibrary(destination.id)
+  toast('تم حفظ التدريب')
+}
+function startTraining({title,questions}) {
+  configure([],null,false,{title,questions})
+  Object.assign(setup.value.options,{numericAdvance:true})
 }
 function editLibrary(item) {
   libraryForm.value=item?copy(item):{id:id(),name:'',description:'',color:accents[0],icon:'book',image:'',questions:[],updated:Date.now()}
@@ -541,8 +558,10 @@ onUnmounted(()=>{clearInterval(interval);clearTimeout(toastTimer);system.removeE
         @resume="go('quiz')" @open-library="openLibrary" @result="showResult($event)"
         @history="go('history')" @create-library="editLibrary()"/>
 
+      <TrainingBuilder v-else-if="page==='training'" :libraries="state.libraries" @save="saveTraining" @start="startTraining"/>
+
       <template v-else-if="page==='libraries'">
-        <div class="page-title row between wrap"><div><h1>مكتباتي</h1><p class="muted">أنشئ مكتباتك الخاصة ونظّم أسئلتك.</p></div><div class="row wrap"><label class="button"><Upload :size="17"/> استيراد مكتبة <input class="sr-only" type="file" accept=".json" @change="importLibraries"></label><button class="primary" @click="editLibrary()"><Plus :size="17"/> إنشاء مكتبة</button></div></div>
+        <div class="page-title row between wrap"><div><h1>مكتباتي</h1><p class="muted">أنشئ مكتباتك الخاصة ونظّم أسئلتك.</p></div><div class="row wrap"><button @click="go('training')">إنشاء تدريب مخصص</button><label class="button"><Upload :size="17"/> استيراد مكتبة <input class="sr-only" type="file" accept=".json" @change="importLibraries"></label><button class="primary" @click="editLibrary()"><Plus :size="17"/> إنشاء مكتبة</button></div></div>
         <div v-if="state.libraries.length" class="toolbar row wrap"><label class="search grow"><Search :size="18"/><input v-model="libSearch" aria-label="بحث عن مكتبة" placeholder="بحث عن مكتبة"></label><label class="inline">الترتيب<select v-model="libSort"><option value="new">آخر تعديل</option><option value="name">الاسم</option><option value="size">عدد الأسئلة</option></select></label></div>
         <div v-if="!filteredLibraries.length" class="empty panel"><span class="empty-art"><BookOpenText :size="35"/></span><h2>{{state.libraries.length?'لا توجد نتائج':'لا توجد مكتبات بعد'}}</h2><button v-if="!state.libraries.length" class="primary" @click="editLibrary()"><Plus :size="17"/> أنشئ مكتبتك الأولى</button></div>
         <div class="library-grid">

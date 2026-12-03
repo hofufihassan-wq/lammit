@@ -1,0 +1,73 @@
+import { question, shuffled } from './model.js'
+import { numericText } from './numeric.js'
+
+export const trainingOperations=[
+  {id:'add',label:'الجمع',symbol:'+'},{id:'subtract',label:'الطرح',symbol:'−'},
+  {id:'multiply',label:'الضرب',symbol:'×'},{id:'divide',label:'القسمة',symbol:'÷'}
+]
+const maxQuestions=1000
+const integer=value=>Number.isInteger(value) && Math.abs(value)<=1000000
+
+export function parseOperands(input) {
+  const value=numericText(input.replace(/[,،]/gu,' '))
+  const range=/^([+-]?\d+)\s*\.\.\s*([+-]?\d+)$/u.exec(value)
+  if (range) {
+    const first=Number(range[1]), last=Number(range[2])
+    if (!integer(first) || !integer(last) || last<first || last-first>=300) throw new Error('استخدم نطاقًا تصاعديًا لا يتجاوز ٣٠٠ رقم.')
+    return Array.from({length:last-first+1},(_,index)=>first+index)
+  }
+  const values=value.split(/\s+/u)
+  if (values.length>300 || values.some(item=>!/^[-+]?\d+$/u.test(item) || !integer(Number(item)))) {
+    throw new Error('أدخل أعدادًا صحيحة مفصولة بمسافة أو نطاقًا مثل 1..12.')
+  }
+  return [...new Set(values.map(Number))]
+}
+
+function problem(operation,a,b,{negative=true,fractions=true}={}) {
+  if (operation.id==='divide' && b===0) return null
+  const value=operation.id==='add' ? a+b : operation.id==='subtract' ? a-b : operation.id==='multiply' ? a*b : a/b
+  if ((!negative && value<0) || (!fractions && !Number.isInteger(value))) return null
+  return {
+    text:`ما ناتج \u2066${a} ${operation.symbol} ${b}\u2069؟`,
+    answer:Number.isInteger(value) ? String(value) : `${b<0 ? -a : a}/${Math.abs(b)}`,
+    numeric:Number.isInteger(value) ? 'integer' : 'fraction'
+  }
+}
+const materialize=({text,answer,numeric})=>({...question('text'),text,accepted:[answer],numeric})
+
+export function generateTraining({operations,count,shuffle,repeat,negative,fractions}) {
+  if (!Number.isInteger(count) || count<1 || count>maxQuestions) throw new Error('حدد عددًا بين ١ و١٠٠٠ مسألة.')
+  const pools=trainingOperations.flatMap(operation=>{
+    const inputs=operations[operation.id]
+    if (!inputs?.enabled) return []
+    const first=parseOperands(inputs.first), second=parseOperands(inputs.second)
+    return [first.flatMap(a=>second.map(b=>problem(operation,a,b,{negative,fractions})).filter(Boolean))]
+  })
+  if (!pools.length || pools.some(pool=>!pool.length)) throw new Error('اختر عملية تحتوي على مسائل صالحة ضمن القيود المحددة.')
+  const total=pools.reduce((sum,pool)=>sum+pool.length,0)
+  if (!repeat && count>total) throw new Error(`يوجد ${total} مسألة مختلفة ضمن هذه الإعدادات.`)
+  const selection=[]
+  const ordered=pools.map(pool=>shuffle ? shuffled(pool) : pool)
+  const indexes=ordered.map(()=>0)
+  while (selection.length<count) {
+    for (const [index,pool] of ordered.entries()) {
+      if (selection.length===count) break
+      if (repeat || indexes[index]<pool.length) selection.push(pool[indexes[index]++%pool.length])
+    }
+  }
+  return (shuffle ? shuffled(selection) : selection).map(materialize)
+}
+
+export function manualTraining(text) {
+  const lines=text.split(/\n/u).filter(line=>line.trim())
+  if (!lines.length || lines.length>maxQuestions) throw new Error('أدخل من ١ إلى ١٠٠٠ مسألة.')
+  return lines.map((line,index)=>{
+    const match=/^([+-]?\d+)\s*([+−×*x÷/-])\s*([+-]?\d+)$/u.exec(numericText(line))
+    const symbol=match && ({'*':'×',x:'×','/':'÷','-':'−'}[match[2]] || match[2])
+    const operation=trainingOperations.find(item=>item.symbol===symbol)
+    const a=Number(match?.[1]), b=Number(match?.[3])
+    const item=operation && integer(a) && integer(b) && problem(operation,a,b)
+    if (!item) throw new Error(`راجع المسألة رقم ${index+1}. استخدم صيغة مثل 15 ÷ 2.`)
+    return materialize(item)
+  })
+}
