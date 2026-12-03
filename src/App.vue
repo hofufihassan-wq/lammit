@@ -28,6 +28,7 @@ import { download, imageFile, load, save } from './storage'
 import { isHexColor, nextTheme, palette, themeLabels } from './appearance'
 import { effectAvailability, makeAudioFeedback, narrationAvailable } from './audio-feedback'
 import { audioDefaults, audioSettings, feedbackTier } from './audio-policy'
+import { numericDelays } from './numeric'
 import { cleanWheelChance, drawWheelPrize, resultWheel, wheelOptions } from './reward-wheel'
 import { freshLibraries, mergeParticipants, snapshot, starterVersion } from './workspace-data'
 
@@ -435,6 +436,8 @@ function cleanSettings(input) {
   settings.wheelSecond=settings.wheelSecond.slice(0,120)
   settings.wheelPrizes=Array.isArray(settings.wheelPrizes) && settings.wheelPrizes.length>=2 ? wheelOptions(settings.wheelPrizes) : null
   settings.wheelChance=cleanWheelChance(settings.wheelChance)
+  if (!numericDelays.includes(settings.numericDelay)) settings.numericDelay=preferences.numericDelay
+  if (!['device','site'].includes(settings.numericKeyboard)) settings.numericKeyboard=preferences.numericKeyboard
   Object.assign(settings,audioSettings(input))
   return settings
 }

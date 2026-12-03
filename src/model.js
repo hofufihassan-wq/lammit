@@ -1,3 +1,4 @@
+import { equivalentNumbers, numericKind } from './numeric.js'
 import { audioDefaults } from './audio-policy.js'
 import { defaultCoffee, defaultDark, defaultLight } from './appearance.js'
 import { defaultWheelChance } from './reward-wheel.js'
@@ -14,6 +15,7 @@ export const flags = {
 export const preferences = {
   theme:'dark', darkAccent:defaultDark, lightAccent:defaultLight, coffeeShade:defaultCoffee, font:100, motion:true, effects:true, shuffle:false, shuffleOptions:false,
   back:true, skip:true, edit:true, mark:true, map:true, progress:true, count:true, clock:true,
+  numericAdvance:false, numericDelay:1000, numericKeyboard:'device',
   autosave:true, confirm:true, ...audioDefaults,
   explanations:true, charts:true, duration:true, celebrate:true, reward:'confetti', rewardText:'',
   wheelPrizes:null, wheelSecond:'', wheelPin:'', wheelChance:defaultWheelChance, review:true, reviewLayout:'list'
@@ -54,12 +56,17 @@ export function createRun({name, avatar, libraries, title, questions, options, l
     started, deadline:minutes ? started + minutes * 60000 : 0, seconds, questionDeadline:seconds ? started + seconds*1000 : 0, questionTime:{}, expired:{}, pos:0, answers:{}, locked:{}, marked:[] }
 }
 export const answered = value => Boolean(value?.trim())
+export function answerCorrect(q,answer) {
+  if (q.type!=='text') return q.correct===answer
+  return q.accepted.some(value=>normalize(value,q.flexible)===normalize(answer,q.flexible) ||
+    (numericKind(q) && equivalentNumbers(value,answer)))
+}
 export function grade(run, now = Date.now()) {
   const rows = run.questions.map(q => {
     const answer = run.answers[q.id] || ''
     if (!answered(answer)) return { state:'blank', points:0 }
     if (q.type === 'text' && q.manual) return { state:'pending', points:0 }
-    const correct = q.type === 'text' ? q.accepted.some(x => normalize(x,q.flexible) === normalize(answer,q.flexible)) : q.correct === answer
+    const correct = answerCorrect(q,answer)
     return { state:correct ? 'correct' : 'wrong', points:correct ? q.points : 0 }
   })
   return { ...copy(run), rows, ended:now, elapsed:Math.max(0, Math.round((Math.min(now, run.deadline || now) - run.started) / 1000)) }

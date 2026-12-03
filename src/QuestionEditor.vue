@@ -2,6 +2,7 @@
 import { computed, ref, useId } from 'vue'
 import { Eye, ImagePlus, Keyboard, Plus, Save, Sparkles, Trash2 } from '@lucide/vue'
 import { suggestArithmeticExplanation } from './arithmetic'
+import { numericKind } from './numeric'
 import { choice, copy, labels, question, valid } from './model'
 import { imageFile } from './storage'
 
@@ -14,6 +15,7 @@ const promptInput = ref(null)
 const keypadOpen = ref(false)
 const noteId = useId()
 const suggestion = computed(() => suggestArithmeticExplanation(form.value.text))
+const answerMode=computed(()=>numericKind(form.value))
 const digits = [...'١٢٣٤٥٦٧٨٩٠']
 const symbols = [
   { key:'+', name:'زائد' }, { key:'−', name:'ناقص' }, { key:'×', name:'ضرب' }, { key:'÷', name:'قسمة' },
@@ -98,8 +100,14 @@ function commit(again) {
           <label class="check"><input v-model="form.manual" type="checkbox">يتطلب تصحيحًا يدويًا</label>
           <label class="check"><input v-model="form.flexible" type="checkbox">تجاهل التشكيل واختلاف أشكال الحروف</label>
         </div>
+        <label>لوحة الإجابة
+          <select v-model="form.numeric">
+            <option :value="undefined">تلقائي حسب السؤال</option><option value="integer">أعداد صحيحة</option>
+            <option value="decimal">أعداد عشرية</option><option value="fraction">كسور وأعداد عشرية</option>
+          </select>
+        </label>
         <div v-for="(_,i) in form.accepted" :key="i" class="editor-accepted">
-          <label>الإجابة المقبولة {{i+1}}<input v-model="form.accepted[i]" dir="auto"></label>
+          <label>الإجابة المقبولة {{i+1}}<input v-model="form.accepted[i]" dir="auto" :inputmode="answerMode==='integer' ? 'numeric' : answerMode ? 'decimal' : undefined" :spellcheck="answerMode ? false : undefined" :autocomplete="answerMode ? 'off' : undefined"></label>
           <button v-if="form.accepted.length>1" type="button" class="editor-icon-button" aria-label="حذف إجابة" @click="form.accepted.splice(i,1)"><Trash2 :size="17"/></button>
         </div>
         <button class="align-start" type="button" @click="form.accepted.push('')"><Plus :size="17"/> إضافة إجابة مقبولة</button>

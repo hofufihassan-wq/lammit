@@ -6,6 +6,7 @@ import {
 } from '@lucide/vue'
 import audioSources from './assets/audio/effects/SOURCES.md?url&no-inline'
 import { cleanWheelChance, distributeOdds, resultWheel } from './reward-wheel'
+import { numericDelays } from './numeric'
 import QuizOptions from './QuizOptions.vue'
 import SettingSwitch from './SettingSwitch.vue'
 import { preferences } from './model'
@@ -197,6 +198,18 @@ const clickSection = key => {
             <div><h2 id="settings-heading-quiz" tabindex="-1">إعدادات الاختبار الافتراضية</h2><p class="muted">تُطبّق هذه الخيارات عند بدء اختبار جديد.</p></div>
           </header>
           <QuizOptions :options="settings"/>
+          <fieldset class="stack">
+            <legend>إدخال الإجابات الرقمية</legend>
+            <SettingSwitch v-model="settings.numericAdvance" label="الانتقال التلقائي بعد كتابة العدد"/>
+            <label>مهلة التوقف بعد الكتابة
+              <select v-model.number="settings.numericDelay">
+                <option v-for="delay in numericDelays" :key="delay" :value="delay">{{delay}} مللي ثانية</option>
+              </select>
+            </label>
+            <label>لوحة الأرقام
+              <select v-model="settings.numericKeyboard"><option value="device">لوحة الجهاز</option><option value="site">لوحة الموقع</option></select>
+            </label>
+          </fieldset>
         </section>
 
         <section class="settings-panel panel" aria-labelledby="settings-heading-audio">

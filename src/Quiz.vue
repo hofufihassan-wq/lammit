@@ -1,6 +1,8 @@
 <script setup>
-import { computed, ref } from 'vue'
+import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { ArrowLeft, ArrowRight, Bookmark, Clock3, Grid2X2, LogOut, Send, UserRound } from '@lucide/vue'
+import NumericKeypad from './NumericKeypad.vue'
+import { isNumericAnswer, numericKind } from './numeric'
 import { answered, duration } from './model'
 const props = defineProps({run:Object,now:Number})
 const emit = defineEmits(['answer','move','mark','submit','exit'])
@@ -19,7 +21,53 @@ function canMove(index) {
   if (!props.run.options.back && index > nextQuestion.value) return false
   return props.run.options.skip || props.run.questions.slice(props.run.pos,index).every(q => props.run.expired?.[q.id] || answered(props.run.answers[q.id]))
 }
-function move(i) { if (canMove(i)) { emit('move',i); map.value=false } }
+const kind=computed(()=>numericKind(current.value))
+const siteKeyboard=computed(()=>props.run.options.numericKeyboard==='site')
+const numericInput=ref(null)
+let advanceTimer
+let advancing=false
+const cancelAdvance=()=>clearTimeout(advanceTimer)
+watch(current,()=>{
+  cancelAdvance()
+  advancing=false
+},{flush:'sync'})
+function focusNumeric() {
+  if (kind.value && !siteKeyboard.value) numericInput.value?.focus({preventScroll:true})
+}
+onMounted(focusNumeric)
+watch([kind,siteKeyboard],()=>nextTick(focusNumeric))
+onBeforeUnmount(cancelAdvance)
+function move(i) {
+  cancelAdvance()
+  if (!advancing && canMove(i)) {
+    advancing=true
+    emit('move',i)
+    map.value=false
+    advancing=false
+  }
+}
+function submit() { cancelAdvance(); emit('submit') }
+function advanceNumber() {
+  if (advancing || !isNumericAnswer(props.run.answers[current.value.id] || '')) return
+  if (nextQuestion.value>=0) move(nextQuestion.value)
+  else submit()
+}
+function editNumber(value) {
+  cancelAdvance()
+  if (advancing || props.run.locked[current.value.id]) return
+  const id=current.value.id
+  emit('answer',value)
+  if (props.run.options.numericAdvance && isNumericAnswer(value)) {
+    advanceTimer=setTimeout(()=>{
+      if (current.value.id===id && props.run.answers[id]===value) advanceNumber()
+    },props.run.options.numericDelay || 1000)
+  }
+}
+function pressNumber(key) {
+  const value=props.run.answers[current.value.id] || ''
+  editNumber(key==='delete' ? value.slice(0,-1) : key==='clear' ? '' : key==='-' ?
+    (value.startsWith('-') ? value.slice(1) : '-'+value) : value+key)
+}
 </script>
 <template>
   <div class="stack quiz">
@@ -42,15 +90,25 @@ function move(i) { if (canMove(i)) { emit('move',i); map.value=false } }
       <div class="quiz-meta">
         <span v-if="run.options.count" class="pill">السؤال {{run.pos+1}} من {{run.questions.length}}</span>
         <span v-if="deadline && run.options.clock" class="pill row" :aria-label="run.seconds ? 'الوقت المتبقي للسؤال' : 'الوقت المتبقي للاختبار'"><Clock3 :size="17"/><bdi>{{run.seconds ? remaining+' ث' : duration(remaining)}}</bdi></span>
-        <button @click="emit('exit')"><LogOut :size="17"/> خروج</button>
+        <button @click="cancelAdvance();emit('exit')"><LogOut :size="17"/> خروج</button>
       </div>
     </section>
     <button v-if="run.options.map" class="mobile-map" :aria-expanded="map" aria-controls="quiz-map" @click="map=!map"><Grid2X2 :size="17"/> خريطة الأسئلة</button>
     <div class="quiz-grid" :class="{'with-map':run.options.map}">
-      <section :key="current.id" class="panel stack question-card">
+      <section class="panel stack question-card" :class="{numerical:kind}">
         <h2 dir="auto">{{current.text}}</h2>
         <img v-if="current.image" class="question-image" :src="current.image" alt="صورة السؤال">
-        <textarea v-if="current.type==='text'" :value="run.answers[current.id] || ''" :disabled="run.locked[current.id]" rows="4" dir="auto" aria-label="إجابتك" placeholder="اكتب إجابتك هنا" @input="emit('answer',$event.target.value)"/>
+        <input v-if="kind" ref="numericInput" class="numeric-answer" type="text"
+          :inputmode="siteKeyboard ? 'none' : kind==='integer' ? 'numeric' : 'decimal'"
+          autocomplete="off" autocapitalize="off" autocorrect="off" :spellcheck="false" enterkeyhint="next"
+          :value="run.answers[current.id] || ''" :readonly="siteKeyboard" :disabled="run.locked[current.id]"
+          aria-label="إجابتك" dir="ltr" @input="editNumber($event.target.value)" @keydown.enter.prevent="!$event.repeat && advanceNumber()">
+        <NumericKeypad v-if="kind && siteKeyboard" :kind="kind" :disabled="run.locked[current.id]" @key="pressNumber" @next="advanceNumber"/>
+        <div v-if="kind && !siteKeyboard" class="row wrap numeric-symbols" aria-label="رموز الإجابة">
+          <button type="button" :disabled="run.locked[current.id]" aria-label="إشارة سالبة" @pointerdown.prevent @click="pressNumber('-')">−</button>
+          <button v-if="kind==='fraction'" type="button" :disabled="run.locked[current.id]" aria-label="شرطة الكسر" @pointerdown.prevent @click="pressNumber('/')">/</button>
+        </div>
+        <textarea v-if="current.type==='text' && !kind" :value="run.answers[current.id] || ''" :disabled="run.locked[current.id]" rows="4" dir="auto" aria-label="إجابتك" placeholder="اكتب إجابتك هنا" @input="emit('answer',$event.target.value)"/>
         <button v-for="(o,i) in current.options" :key="o.id" class="answer" :class="{selected:run.answers[current.id]===o.id}" :aria-pressed="run.answers[current.id]===o.id" :disabled="run.locked[current.id]" @click="emit('answer',o.id)">
           <span class="option-number">{{i+1}}</span>{{o.text}}<img v-if="o.image" class="attachment" :src="o.image" alt="صورة الخيار">
         </button>
@@ -60,7 +118,7 @@ function move(i) { if (canMove(i)) { emit('move',i); map.value=false } }
           <button v-if="run.options.skip && nextQuestion>=0" @click="move(nextQuestion)">تخطي السؤال</button>
           <button v-if="run.options.mark" :class="{selected:isMarked(current.id)}" :aria-pressed="isMarked(current.id)" @click="emit('mark')"><Bookmark :size="17"/> مراجعة لاحقًا</button>
         </div>
-        <button class="finish-button" @click="emit('submit')"><Send :size="17"/> إنهاء الاختبار</button>
+        <button class="finish-button" @click="submit"><Send :size="17"/> إنهاء الاختبار</button>
       </section>
       <aside v-if="run.options.map" id="quiz-map" class="panel question-map" :class="{open:map}">
         <h3>خريطة الأسئلة</h3>
@@ -76,6 +134,10 @@ function move(i) { if (canMove(i)) { emit('move',i); map.value=false } }
 </template>
 
 <style scoped>
+.numerical {animation:none}
+.numerical h2,.numeric-answer {text-align:center}
+.numerical .numeric-answer {font-size:max(20px,1.4rem);max-width:26rem;justify-self:center}
+.numeric-symbols {justify-content:center}
 .quiz-header {
   display:flex;
   flex-wrap:wrap;

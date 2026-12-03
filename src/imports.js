@@ -54,6 +54,7 @@ export function previewQuestions(rows, existing) {
     Object.assign(q, {text:String(row.question ?? row.text ?? '').trim(), points:Number(row.points ?? 1),
       explanation:String(row.explanation ?? ''), note:String(row.note ?? ''), image:safeImage(row.image),
       manual:row.manual === true || String(row.manual).toLowerCase() === 'true', flexible:row.flexible !== false})
+    if (['integer','decimal','fraction'].includes(row.numeric)) q.numeric=row.numeric
     if (q.type === 'text') q.accepted = Array.isArray(row.accepted) ? row.accepted.map(String) : split(row.answer)
     else if (Array.isArray(row.options) && row.options.every(o => o && typeof o === 'object')) {
       q.options = row.options.map(o => ({...choice(String(o.text ?? '')),image:safeImage(o.image)}))
