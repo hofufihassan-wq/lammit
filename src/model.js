@@ -1,4 +1,4 @@
-import { equivalentNumbers, numericKind } from './numeric.js'
+import { equivalentNumbers, isNumericAnswer, numericKind, numericPreferences } from './numeric.js'
 import { audioDefaults } from './audio-policy.js'
 import { defaultCoffee, defaultDark, defaultLight } from './appearance.js'
 import { defaultWheelChance } from './reward-wheel.js'
@@ -15,7 +15,7 @@ export const flags = {
 export const preferences = {
   theme:'dark', darkAccent:defaultDark, lightAccent:defaultLight, coffeeShade:defaultCoffee, font:100, motion:true, effects:true, shuffle:false, shuffleOptions:false,
   back:true, skip:true, edit:true, mark:true, map:true, progress:true, count:true, clock:true,
-  numericAdvance:false, numericDelay:1000, numericKeyboard:'device',
+  ...numericPreferences(),
   autosave:true, confirm:true, ...audioDefaults,
   explanations:true, charts:true, duration:true, celebrate:true, reward:'confetti', rewardText:'',
   wheelPrizes:null, wheelSecond:'', wheelPin:'', wheelChance:defaultWheelChance, review:true, reviewLayout:'list'
@@ -51,20 +51,24 @@ export function createRun({name, avatar, libraries, title, questions, options, l
   const started = Date.now()
   const ordered = options.shuffle ? shuffled(questions) : questions
   const snapshot = copy(ordered.slice(0, limit))
+  for (const q of snapshot) {
+    const kind=numericKind(q)
+    if (kind) q.numeric=kind
+  }
   if (options.shuffleOptions) snapshot.forEach(q => { if (q.type === 'choice') q.options = shuffled(q.options) })
   return { id:id(), name, avatar, libraries, title, questions:snapshot, options:copy(options), minutes,
     started, deadline:minutes ? started + minutes * 60000 : 0, seconds, questionDeadline:seconds ? started + seconds*1000 : 0, questionTime:{}, expired:{}, pos:0, answers:{}, locked:{}, marked:[] }
 }
-export const answered = value => Boolean(value?.trim())
+export const answered = (value,q) => numericKind(q) ? isNumericAnswer(value) : Boolean(value?.trim())
 export function answerCorrect(q,answer) {
   if (q.type!=='text') return q.correct===answer
-  return q.accepted.some(value=>normalize(value,q.flexible)===normalize(answer,q.flexible) ||
-    (numericKind(q) && equivalentNumbers(value,answer)))
+  return numericKind(q) ? q.accepted.some(value=>equivalentNumbers(value,answer)) :
+    q.accepted.some(value=>normalize(value,q.flexible)===normalize(answer,q.flexible))
 }
 export function grade(run, now = Date.now()) {
   const rows = run.questions.map(q => {
     const answer = run.answers[q.id] || ''
-    if (!answered(answer)) return { state:'blank', points:0 }
+    if (!answered(answer,q)) return { state:'blank', points:0 }
     if (q.type === 'text' && q.manual) return { state:'pending', points:0 }
     const correct = answerCorrect(q,answer)
     return { state:correct ? 'correct' : 'wrong', points:correct ? q.points : 0 }
@@ -83,5 +87,7 @@ export function summary(result) {
 }
 export const displayAnswer = (q,value) => q.type === 'text' ? value : q.options.find(o => o.id === value)?.text || (value ? 'خيار مصوّر' : '')
 export const correctAnswer = q => q.type === 'text' ? q.accepted.filter(Boolean).join(' / ') : displayAnswer(q,q.correct)
-export const date = value => new Intl.DateTimeFormat('ar-SA-u-ca-gregory',{dateStyle:'medium',timeStyle:'short'}).format(value)
+export const validTimestamp=value=>Number.isFinite(value) && Math.abs(value)<=8640000000000000
+const dateFormat=new Intl.DateTimeFormat('ar-SA-u-ca-gregory',{dateStyle:'medium',timeStyle:'short'})
+export const date=value=>validTimestamp(value) ? dateFormat.format(value) : '—'
 export const duration = seconds => `${Math.floor(seconds/60)}:${String(seconds%60).padStart(2,'0')}`

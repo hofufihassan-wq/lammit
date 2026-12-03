@@ -2,7 +2,7 @@
 import { computed, ref, useId } from 'vue'
 import { Eye, ImagePlus, Keyboard, Plus, Save, Sparkles, Trash2 } from '@lucide/vue'
 import { suggestArithmeticExplanation } from './arithmetic'
-import { numericKind } from './numeric'
+import { isNumericAnswer, numericKind } from './numeric'
 import { choice, copy, labels, question, valid } from './model'
 import { imageFile } from './storage'
 
@@ -45,7 +45,12 @@ function commit(again) {
     error.value = 'أكمل نص السؤال والإجابة الصحيحة والدرجة.'
     return
   }
-  emit('save',copy(form.value),again)
+  const kind=numericKind(form.value)
+  if (kind && form.value.accepted.some(value=>value.trim() && !isNumericAnswer(value))) {
+    error.value='راجع الإجابات الرقمية، مثل ١٢ أو −٥ أو ٧٫٥ أو ١/٢.'
+    return
+  }
+  emit('save',copy({...form.value,numeric:kind || form.value.numeric}),again)
   if (again) {
     form.value = question(form.value.type)
     saved=JSON.stringify(form.value)
@@ -111,7 +116,7 @@ function commit(again) {
         </div>
         <label>لوحة الإجابة
           <select v-model="form.numeric">
-            <option :value="undefined">تلقائي حسب السؤال</option><option value="integer">أعداد صحيحة</option>
+            <option :value="undefined">تلقائي حسب السؤال</option><option value="text">نص عادي</option><option value="integer">أعداد صحيحة</option>
             <option value="decimal">أعداد عشرية</option><option value="fraction">كسور وأعداد عشرية</option>
           </select>
         </label>

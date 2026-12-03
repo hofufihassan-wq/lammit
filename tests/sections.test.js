@@ -24,3 +24,11 @@ test('nested archives and deleted questions survive a library import',async()=>{
   assert.equal(imported.sectionTrash[0].questions[0].sectionId,'child')
   assert.equal(imported.questionTrash[0].accepted[0],'2')
 })
+
+test('moving a legacy math question to a custom section removes it from its previous table',async()=>{
+  const {questionFolder}=await import('../src/library-folders.js')
+  const q={id:'starter-math-multiply-1-1',text:'ما ناتج 1 × 1؟'}
+  assert.deepEqual(questionFolder(q),{operation:'multiply',number:1})
+  assert.equal(questionFolder({...q,sectionId:'review'}),null)
+  assert.deepEqual(questionFolder({...q,sectionId:'math-multiply-5'}),{operation:'multiply',number:5})
+})

@@ -6,6 +6,7 @@ import {
 } from '@lucide/vue'
 import audioSources from './assets/audio/effects/SOURCES.md?url&no-inline'
 import { cleanWheelChance, distributeOdds, resultWheel } from './reward-wheel'
+import { version } from '../package.json'
 import { numericDelays } from './numeric'
 import QuizOptions from './QuizOptions.vue'
 import SettingSwitch from './SettingSwitch.vue'
@@ -142,6 +143,7 @@ const clickSection = key => {
       <div><h1>الإعدادات</h1><p class="muted">خصّص مظهر الموقع وطريقة حل الاختبارات وعرض نتائجها.</p></div>
     </header>
 
+    <p class="muted" aria-label="إصدار المسابقات">الإصدار <bdi>{{version}}</bdi></p>
     <div class="settings-layout">
       <nav class="settings-sections panel" aria-label="أقسام الإعدادات">
         <button v-for="(section,key) in sections" :key="key" type="button" :aria-current="selectedSection===key ? 'location' : undefined"
@@ -200,14 +202,19 @@ const clickSection = key => {
           <QuizOptions :options="settings"/>
           <fieldset class="stack">
             <legend>إدخال الإجابات الرقمية</legend>
-            <SettingSwitch v-model="settings.numericAdvance" label="الانتقال التلقائي بعد كتابة العدد"/>
+            <label>الانتقال التلقائي بعد كتابة العدد
+              <select v-model="settings.numericAdvance">
+                <option :value="null">حسب وضع الاختبار</option>
+                <option :value="true">مفعّل</option><option :value="false">متوقف</option>
+              </select>
+            </label>
             <label>مهلة التوقف بعد الكتابة
               <select v-model.number="settings.numericDelay">
                 <option v-for="delay in numericDelays" :key="delay" :value="delay">{{delay}} مللي ثانية</option>
               </select>
             </label>
             <label>لوحة الأرقام
-              <select v-model="settings.numericKeyboard"><option value="device">لوحة الجهاز</option><option value="site">لوحة الموقع</option></select>
+              <select v-model="settings.numericKeyboard" aria-label="لوحة الأرقام"><option value="device">لوحة الجهاز</option><option value="site">لوحة الموقع</option></select>
             </label>
           </fieldset>
         </section>

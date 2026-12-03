@@ -33,8 +33,8 @@ import { download, imageFile, load, save } from './storage'
 import { isHexColor, nextTheme, palette, themeLabels } from './appearance'
 import { effectAvailability, femaleAvailable, makeAudioFeedback, narrationAvailable } from './audio-feedback'
 import { audioDefaults, audioSettings, feedbackTier } from './audio-policy'
-import { normalize as normalizeArabic } from './model'
-import { numericDelays } from './numeric'
+import { normalize as normalizeArabic, validTimestamp } from './model'
+import { numericAdvanceFor, numericPreferences } from './numeric'
 import { cleanWheelChance, drawWheelPrize, resultWheel, wheelOptions } from './reward-wheel'
 import { freshLibraries, mergeParticipants, migrateParticipants, snapshot, starterVersion, uniqueIds } from './workspace-data'
 
@@ -113,7 +113,7 @@ const requestedCount=computed(()=>{
 watch(()=>setup.value?.name,value=>{if (value?.trim()) participantError.value=''})
 watch([available,requestedCount],()=>{setupError.value=''})
 const participants = computed(() => state.participants.filter(person=>!person.archived).sort((a,b)=>a.name.localeCompare(b.name,'ar')))
-const activeAnswered = computed(() => state.active?.questions.filter(q=>answered(state.active.answers[q.id])).length || 0)
+const activeAnswered = computed(() => state.active?.questions.filter(q=>answered(state.active.answers[q.id],q)).length || 0)
 let interval, toastTimer
 let writing = Promise.resolve()
 let saveScheduled = false
@@ -367,20 +367,23 @@ function begin() {
   const participantId=saved?.id || id()
   if (!saved) state.participants.push({id:participantId,name,avatar,archived:false})
   const practice=['practice','errors'].includes(form.mode)
-  const options=practice ? {...form.options,map:false,mark:false,numericKeyboard:'site',numericAdvance:form.options.practiceAdvance!==false} : form.options
+  const options={...form.options,numericAdvance:numericAdvanceFor(form.options,form.mode)}
+  if (practice) Object.assign(options,{map:false,mark:false})
   state.active=createRun({name,avatar,libraries:[...form.ids],title,questions:available.value.map(q=>({...q,libraryId:q.libraryId || (form.ids.length===1 ? form.ids[0] : undefined)})),options,limit,seconds,minutes:total/60})
   Object.assign(state.active,{participantId,mode:form.mode,immediate:practice && form.immediate,retryOf:form.retry?.sourceId || ''})
   now.value=Date.now(); go('quiz')
 }
 function answer(value) {
-  const run=state.active, q=run.questions[run.pos]
-  if (handleDeadline()) return
+  const run=state.active
+  if (!run || modal.value || page.value!=='quiz' || handleDeadline()) return
+  const q=run.questions[run.pos]
   if (!run.locked[q.id]) run.answers[q.id]=value
 }
 function move(index) {
-  if (handleDeadline()) return
-  const run=state.active, q=run.questions[run.pos]
-  if (!run.options.edit && answered(run.answers[q.id])) run.locked[q.id]=true
+  const run=state.active
+  if (!run || modal.value || page.value!=='quiz' || handleDeadline()) return
+  const q=run.questions[run.pos]
+  if (!run.options.edit && answered(run.answers[q.id],q)) run.locked[q.id]=true
   advanceQuestionClock(run,index); audio.ui('transition')
 }
 function mark() {
@@ -396,7 +399,7 @@ function submit() {
   state.active=null; close(); if (!previous) finishSound(graded,true); showResult(run.id,!previous)
 }
 function requestSubmit() {
-  if (handleDeadline()) return
+  if (!state.active || modal.value || page.value!=='quiz' || handleDeadline()) return
   if (state.active.options.confirm) { pauseQuestionClock(state.active); go('confirm') }
   else submit()
 }
@@ -466,7 +469,7 @@ async function selectBackup(event) {
     }
     const restoreLibraryData=l=>{
       const source=l.id===mathLibraryId ? {...l,questions:l.questions.map(q=>({...q,folder:questionFolder(q)}))} : l
-      return {...importLibrary(source),id:l.id,updated:Number.isFinite(l.updated)?l.updated:Date.now()}
+      return {...importLibrary(source),id:l.id,updated:validTimestamp(l.updated)?l.updated:Date.now()}
     }
     const libraries=raw.libraries.map(restoreLibraryData)
     const libraryTrash=deleted.map(restoreLibraryData)
@@ -474,8 +477,8 @@ async function selectBackup(event) {
       if (typeof run?.id!=='string' || typeof run.name!=='string' || typeof run.title!=='string' || !Array.isArray(run.libraries) ||
         !Array.isArray(run.questions) || !run.questions.length || !uniqueIds(run.questions) || !run.answers ||
         !Object.values(run.answers).every(x=>typeof x==='string') || !Array.isArray(run.marked) || !run.locked ||
-        !Number.isFinite(run.started) || !Number.isFinite(run.deadline) || !Number.isInteger(run.pos) || run.pos<0 || run.pos>=run.questions.length ||
-        (completed && (!Number.isFinite(run.ended) || !Number.isFinite(run.elapsed) || !Array.isArray(run.rows) ||
+        !validTimestamp(run.started) || !validTimestamp(run.deadline) || !Number.isInteger(run.pos) || run.pos<0 || run.pos>=run.questions.length ||
+        (completed && (!validTimestamp(run.ended) || !Number.isFinite(run.elapsed) || !Array.isArray(run.rows) ||
           run.rows.length!==run.questions.length || run.rows.some((row,i)=>!['correct','wrong','blank','pending'].includes(row?.state) || !Number.isFinite(row.points) || row.points<0 || row.points>run.questions[i].points)))) throw new Error('بيانات أحد الاختبارات تالفة.')
       const normalized=importLibrary({name:'نسخة',questions:run.questions}).questions
       const answers={},questions=normalized.map((q,i)=>{
@@ -494,9 +497,9 @@ async function selectBackup(event) {
       const wheel=completed && run.wheel && reward==='wheel' ? wheelOptions(run.wheel) : undefined
       const wheelWinner=Number.isInteger(run.wheelWinner) && wheel?.[run.wheelWinner]?.chance>0 ? run.wheelWinner : undefined
       const gradeHistory=Array.isArray(run.gradeHistory) ? run.gradeHistory.filter(change=>
-        Number.isFinite(change?.at) && Math.abs(change.at)<=8640000000000000 &&
+        validTimestamp(change?.at) &&
         ['pending','correct','wrong','blank'].includes(change.previous) && ['correct','wrong'].includes(change.next)) : []
-      return {...run,questions,answers,reward,rewardText,wheel,wheelWinner,gradeHistory,avatar:safeImage(run.avatar),options:cleanSettings(run.options),
+      return {...run,questions,answers,reward,rewardText,wheel,wheelWinner,gradeHistory,avatar:safeImage(run.avatar),options:normalizeRunOptions(run),
         seconds,questionTime,expired,questionDeadline:seconds && Number.isFinite(run.questionDeadline)?Math.max(0,run.questionDeadline):0}
     }
     const results=raw.results.map(r=>validateRun(r,true))
@@ -527,10 +530,12 @@ function cleanSettings(input) {
   settings.wheelSecond=settings.wheelSecond.slice(0,120)
   settings.wheelPrizes=Array.isArray(settings.wheelPrizes) && settings.wheelPrizes.length>=2 ? wheelOptions(settings.wheelPrizes) : null
   settings.wheelChance=cleanWheelChance(settings.wheelChance)
-  if (!numericDelays.includes(settings.numericDelay)) settings.numericDelay=preferences.numericDelay
-  if (!['device','site'].includes(settings.numericKeyboard)) settings.numericKeyboard=preferences.numericKeyboard
+  Object.assign(settings,numericPreferences(input || {}))
   Object.assign(settings,audioSettings(input))
   return settings
+}
+function normalizeRunOptions(run) {
+  return {...cleanSettings(run.options),...numericPreferences(run.options || {},run.mode)}
 }
 function restore() {
   const data=backup.value
@@ -565,7 +570,7 @@ function tick() {
 }
 function notifyUpdate() { updateReady.value=true }
 function reloadUpdate() {
-  if (!saving.value && allowClose()) window.location.reload()
+  if (!saving.value && (!state.active || state.active.options.autosave) && allowClose()) window.location.reload()
 }
 function warnUnsaved(event) {
   if (saving.value || questionEditor.value?.dirty()) {
@@ -617,7 +622,7 @@ onMounted(async()=>{
     state.trainingTemplates=stored.trainingTemplates || []
     state.results=stored.results
     state.participants=stored.participants || []
-    state.active=stored.active
+    state.active=stored.active ? {...stored.active,options:normalizeRunOptions(stored.active)} : null
     state.settings=cleanSettings(stored.settings)
   } catch { storageError.value='تعذّرت قراءة البيانات المحلية.' }
   ready.value=true
@@ -641,7 +646,7 @@ onUnmounted(()=>{clearInterval(interval);clearTimeout(toastTimer);system.removeE
     </header>
     <main class="shell main">
       <div v-if="updateReady && !testing" class="panel row wrap between" role="status">
-        <span>يتوفر تحديث للموقع.</span><button :disabled="saving" @click="reloadUpdate">تحميل التحديث</button>
+        <span>{{state.active && !state.active.options.autosave ? 'يتوفر تحديث. أنهِ الاختبار قبل تحميله.' : 'يتوفر تحديث للموقع.'}}</span><button :disabled="saving || Boolean(state.active && !state.active.options.autosave)" @click="reloadUpdate">تحميل التحديث</button>
       </div>
       <p v-if="storageError" class="panel error" role="alert">{{storageError}}</p>
       <Transition name="page-content" mode="out-in" @enter="scrollPageTop">
@@ -775,13 +780,13 @@ onUnmounted(()=>{clearInterval(interval);clearTimeout(toastTimer);system.removeE
               <section class="panel stack"><h2>الترتيب</h2>
                 <label class="check"><input v-model="setup.options.shuffle" type="checkbox">خلط الأسئلة</label>
                 <label class="check"><input v-model="setup.options.shuffleOptions" type="checkbox">خلط الخيارات</label>
-                <details>
+                <label class="check">
+                  <input type="checkbox" :checked="numericAdvanceFor(setup.options,setup.mode)"
+                    @change="setup.options.numericAdvance=$event.target.checked">الانتقال التلقائي بعد كتابة العدد
+                </label>
+                <details v-if="['practice','errors'].includes(setup.mode)">
                   <summary>خيارات متقدمة</summary>
-                  <template v-if="['practice','errors'].includes(setup.mode)">
-                    <label class="check"><input v-model="setup.immediate" type="checkbox">تصحيح فوري في التدريب</label>
-                    <label class="check"><input type="checkbox" :checked="setup.options.practiceAdvance!==false" @change="setup.options.practiceAdvance=$event.target.checked">الانتقال التلقائي بعد كتابة العدد</label>
-                  </template>
-                  <label v-else class="check"><input v-model="setup.options.numericAdvance" type="checkbox">الانتقال التلقائي بعد كتابة العدد</label>
+                  <label class="check"><input v-model="setup.immediate" type="checkbox">تصحيح فوري في التدريب</label>
                 </details>
               </section>
             </div>
@@ -795,7 +800,7 @@ onUnmounted(()=>{clearInterval(interval);clearTimeout(toastTimer);system.removeE
         </form>
       </template>
 
-      <Quiz v-else-if="page==='quiz' && state.active" :run="state.active" :now="now" @answer="answer" @move="move" @mark="mark" @submit="requestSubmit" @exit="showModal('exit')"/>
+      <Quiz v-else-if="page==='quiz' && state.active" :run="state.active" :now="now" :blocked="Boolean(modal)" @answer="answer" @keyboard="mode=>state.active.options.numericKeyboard=mode" @move="move" @mark="mark" @submit="requestSubmit" @exit="showModal('exit')"/>
       <ConfirmRun v-else-if="page==='confirm' && state.active" :run="state.active" :answered-count="activeAnswered" :now="now" @back="go('quiz')" @submit="submit"/>
       <Result v-else-if="page==='result' && result" :result="result" :settings="state.settings" :fresh="freshResult===result.id"
         :saving-reward="savingReward===result.id" @spin="spinReward" @retry="configure([],result,$event)" @go="go" @grade="manualGrade" @layout="state.settings.reviewLayout=$event"/>

@@ -31,7 +31,7 @@ const createElement=()=>typeof Audio==='function' ? new Audio() : null
 
 export function createAudioPlayer({createAudioContext=createContext,createMedia=createElement,loadBytes=fetchBytes,onError=()=>{}}={}) {
   let context, resuming, active, settings, media, priming
-  let mediaReady=false, useMedia=false
+  let mediaReady=false, useMedia=false, activation=0
   const buffers=new Map(), reported=new Set()
   function report(key,message) {
     if (reported.has(key)) return
@@ -69,11 +69,18 @@ export function createAudioPlayer({createAudioContext=createContext,createMedia=
     try {
       media ||= createMedia()
       if (!media) return Promise.resolve(false)
+      const token=activation
+      media.muted=false
       media.src=silence
-      priming=withTimeout(media.play(),waits.resume,()=>media.pause()).then(()=>{
+      priming=withTimeout(media.play(),waits.resume,()=>{
+        if (token===activation) media.pause()
+      }).then(()=>{
+        if (token!==activation) return false
         mediaReady=true
         return true
-      }).catch(()=>false).finally(()=>{priming=null})
+      }).catch(()=>false).finally(()=>{
+        if (token===activation) priming=null
+      })
       return priming
     } catch { return Promise.resolve(false) }
   }
@@ -115,6 +122,9 @@ export function createAudioPlayer({createAudioContext=createContext,createMedia=
   }
   function interrupt() {
     stop()
+    activation++
+    resuming=null
+    priming=null
     mediaReady=false
     media?.pause()
   }
@@ -133,9 +143,12 @@ export function createAudioPlayer({createAudioContext=createContext,createMedia=
       reported.delete('resume')
       return Promise.resolve(true)
     }
+    const token=activation
     const fallback=primeMedia()
     async function useFallback() {
-      if (await fallback) {
+      const allowed=await fallback
+      if (token!==activation) return false
+      if (allowed) {
         useMedia=true
         reported.delete('resume')
         return true
@@ -146,14 +159,15 @@ export function createAudioPlayer({createAudioContext=createContext,createMedia=
     try {
       // Both paths start within the activation event.
       resuming=(context ? withTimeout(context.resume(),waits.resume).then(()=>{
+        if (token!==activation) return false
         if (context.state!=='running') return useFallback()
         useMedia=false
         reported.delete('resume')
         return true
-      }).catch(useFallback) : useFallback()).finally(()=>{resuming=null})
+      }).catch(useFallback) : useFallback()).finally(()=>{if (token===activation) resuming=null})
       return resuming
     } catch {
-      resuming=useFallback().finally(()=>{resuming=null})
+      resuming=useFallback().finally(()=>{if (token===activation) resuming=null})
       return resuming
     }
   }
@@ -215,6 +229,7 @@ export function createAudioPlayer({createAudioContext=createContext,createMedia=
   async function play(key,tracks) {
     if (!settings?.sound || (!context && !resuming && !mediaReady)) return
     if (key==='preview') {
+      reported.delete('playback')
       reported.delete('resume')
       for (const track of tracks) reported.delete(track.url)
     }
@@ -222,7 +237,7 @@ export function createAudioPlayer({createAudioContext=createContext,createMedia=
       report('resume','أوقف المتصفح الصوت مؤقتًا. اضغط داخل الصفحة لاستئنافه.')
       return
     }
-    const clips=tracks.filter(track=>track.url || track.speak)
+    const clips=tracks.filter(track=>track.url)
     if (!clips.length || (active && active.priority>priorities[key]) ||
       (active && ['click','transition','finish'].includes(key) && active.key===key)) return
     stop()
@@ -248,10 +263,12 @@ export function createAudioPlayer({createAudioContext=createContext,createMedia=
             await startMediaTrack(job,track)
           }
         } else if (mediaReady) await startMediaTrack(job,track)
+        else if (!buffer) useMedia=true
 
       }
     } catch {
       if (job.media || useMedia) mediaReady=false
+      useMedia=true
       report('playback','تعذّر تشغيل المقطع الصوتي على هذا الجهاز.')
     } finally {
       if (active===job) active=null

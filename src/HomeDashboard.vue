@@ -32,7 +32,7 @@ const average = computed(() => scored.value.length
   : null)
 const recent = computed(() => resultsByDate.value.slice(0,4))
 const latestLibraries = computed(() => [...props.libraries].sort((left,right)=>right.updated-left.updated).slice(0,4))
-const activeAnswered = computed(() => props.active?.questions.filter(q=>answered(props.active.answers[q.id])).length || 0)
+const activeAnswered = computed(() => props.active?.questions.filter(q=>answered(props.active.answers[q.id],q)).length || 0)
 const percent = number => arabicNumber.format(number)+'٪'
 </script>
 

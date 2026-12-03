@@ -16,6 +16,10 @@ export function validFolder(folder) {
     : null
 }
 export function questionFolder(question) {
+  if (typeof question.sectionId==='string') {
+    const section=/^math-(multiply|add|subtract)-(10|[1-9])$/.exec(question.sectionId)
+    return section ? {operation:section[1],number:Number(section[2])} : null
+  }
   const explicit=validFolder(question.folder)
   if (explicit) return explicit
   const seeded=/^starter-math-(multiply|add|subtract)-(10|[1-9])-(10|[1-9])$/.exec(question.id)

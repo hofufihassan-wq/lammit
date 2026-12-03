@@ -59,7 +59,7 @@ export function previewQuestions(rows, existing) {
     if (typeof row.category==='string') q.category=row.category.slice(0,100)
     if (typeof row.tags==='string') q.tags=row.tags.slice(0,200)
     if (typeof row.libraryId==='string') q.libraryId=row.libraryId
-    if (['integer','decimal','fraction'].includes(row.numeric)) q.numeric=row.numeric
+    if (['integer','decimal','fraction','text'].includes(row.numeric)) q.numeric=row.numeric
     if (q.type === 'text') q.accepted = Array.isArray(row.accepted) ? row.accepted.map(String) : split(row.answer)
     else if (Array.isArray(row.options) && row.options.every(o => o && typeof o === 'object')) {
       const ids=row.options.filter(option=>option.id!=null).map(option=>option.id)

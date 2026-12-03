@@ -1,13 +1,16 @@
 <script setup>
-import { ref } from 'vue'
+import { ref, watch } from 'vue'
 import { generateTraining, manualTraining, trainingOperations, trainingTemplate } from './training'
-import { isNumericAnswer } from './numeric'
+import { arithmeticParts, calculateExercise, equivalentNumbers } from './numeric'
+import TrainingOperands from './TrainingOperands.vue'
 
 const props=defineProps({libraries:Array,templates:Array})
 const emit=defineEmits(['save','start','save-template','delete-template'])
 const initial=trainingTemplate()
 const mode=ref(initial.mode)
 const manual=ref(initial.manual)
+const manualInput=ref(null)
+const symbolsOpen=ref(false)
 const options=ref(initial.options)
 const templateId=ref('')
 function applyTemplate() {
@@ -25,16 +28,46 @@ const preview=ref([])
 const error=ref('')
 const title=ref('تدريب مخصص')
 const target=ref('')
+watch([mode,manual,options],()=>{
+  if (preview.value.length) {
+    preview.value=[]
+    error.value='تغيّرت الإعدادات. اعرض معاينة جديدة قبل البدء أو الحفظ.'
+  }
+},{deep:true,flush:'sync'})
+function insertSymbol(symbol) {
+  const input=manualInput.value
+  if (!input) return
+  const start=input.selectionStart
+  const end=input.selectionEnd
+  input.setRangeText(symbol==='delete' ? '' : symbol,symbol==='delete' && start===end ? Math.max(0,start-1) : start,end,'end')
+  manual.value=input.value
+  input.focus({preventScroll:true})
+}
+function refreshResult(q) {
+  const answer=calculateExercise(arithmeticParts(q.text))
+  q.accepted[0]=answer ?? ''
+  q.numeric=answer?.includes('/') ? 'fraction' : 'integer'
+}
+function checkPreview() {
+  const invalid=preview.value.findIndex(q=>{
+    const expected=calculateExercise(arithmeticParts(q.text))
+    return expected===null || !equivalentNumbers(q.accepted[0],expected)
+  })
+  if (invalid>=0) {
+    error.value='راجع نص المسألة '+(invalid+1)+' وناتجها قبل الاعتماد.'
+    return false
+  }
+  return Boolean(preview.value.length)
+}
 function prepare() {
   error.value=''
+  preview.value=[]
   try { preview.value=mode.value==='manual' ? manualTraining(manual.value) : generateTraining(options.value) }
   catch (err) { error.value=err.message }
 }
 function finish(action) {
-  if (!title.value.trim() || !preview.value.length || preview.value.some(q=>!q.text.trim() || !isNumericAnswer(q.accepted[0]))) {
-    error.value='أدخل اسم التدريب وتحقق من نصوص المسائل وإجاباتها.'
-    return
-  }
+  if (!title.value.trim()) { error.value='أدخل اسم التدريب.'; return }
+  if (!checkPreview()) return
   emit(action,{title:title.value.trim(),target:target.value,questions:preview.value})
 }
 </script>
@@ -48,18 +81,26 @@ function finish(action) {
     </div>
     <form class="panel stack" @submit.prevent="prepare">
       <label>طريقة الإدخال<select v-model="mode"><option value="generate">توليد من الأرقام</option><option value="manual">كتابة المسائل يدويًا</option></select></label>
-      <label v-if="mode==='manual'">المسائل اليدوية
-        <textarea v-model="manual" rows="5" dir="ltr" placeholder="2 × 7&#10;15 ÷ 2"></textarea>
-        <small>اكتب مسألة في كل سطر. يمكنك تعديل الناتج في المعاينة.</small>
-      </label>
+      <template v-if="mode==='manual'">
+        <label>المسائل اليدوية
+          <textarea ref="manualInput" v-model="manual" rows="5" dir="ltr" :inputmode="symbolsOpen?'none':undefined" spellcheck="false" placeholder="2 × 7&#10;15 ÷ 2"></textarea>
+          <small>اكتب مسألة في كل سطر. يمكنك تعديل الناتج في المعاينة.</small>
+        </label>
+        <button type="button" class="align-start" :aria-expanded="symbolsOpen" @click="symbolsOpen=!symbolsOpen">أرقام ورموز المسائل</button>
+        <div v-if="symbolsOpen" class="manual-keys" dir="ltr" aria-label="لوحة كتابة المسائل" role="group">
+          <button v-for="symbol in '7894561230+−×÷.'" :key="symbol" type="button" @pointerdown.prevent @click="insertSymbol(symbol)">{{symbol}}</button>
+          <button type="button" aria-label="حذف آخر رمز" @pointerdown.prevent @click="insertSymbol('delete')">⌫</button>
+          <button type="button" @pointerdown.prevent @click="insertSymbol('\n')">سطر جديد</button>
+        </div>
+      </template>
       <template v-else>
-        <p class="muted">اكتب أرقامًا مفصولة بمسافات أو نطاقًا مثل 1..12 لكل طرف.</p>
+        <p class="muted">اختر نطاقًا أو اكتب أرقامًا مفصولة بمسافات لكل طرف.</p>
         <fieldset v-for="operation in trainingOperations" :key="operation.id" class="stack">
           <legend>{{operation.label}}</legend>
           <label class="check"><input v-model="options.operations[operation.id].enabled" type="checkbox">إضافة {{operation.label}}</label>
           <div v-if="options.operations[operation.id].enabled" class="training-grid">
-            <label>الطرف الأول · {{operation.label}}<input v-model="options.operations[operation.id].first" dir="ltr"></label>
-            <label>الطرف الثاني · {{operation.label}}<input v-model="options.operations[operation.id].second" dir="ltr"></label>
+            <TrainingOperands v-model="options.operations[operation.id].first" :label="'الطرف الأول · '+operation.label"/>
+            <TrainingOperands v-model="options.operations[operation.id].second" :label="'الطرف الثاني · '+operation.label"/>
           </div>
         </fieldset>
         <label>عدد المسائل<input v-model.number="options.count" type="number" min="1" max="1000" required></label>
@@ -76,7 +117,7 @@ function finish(action) {
       <h2>معاينة المسائل · {{preview.length}}</h2>
       <div class="stack training-preview">
         <div v-for="(q,index) in preview" :key="q.id" class="training-grid training-row">
-          <label>المسألة {{index+1}}<input v-model="q.text" dir="auto"></label>
+          <label>المسألة {{index+1}}<input v-model="q.text" dir="auto" @input="refreshResult(q)"></label>
           <label>الناتج {{index+1}}<input v-model="q.accepted[0]" inputmode="decimal" dir="ltr" spellcheck="false" @input="q.numeric='fraction'"></label>
           <button type="button" :aria-label="'حذف المسألة '+(index+1)" @click="preview.splice(index,1)">حذف</button>
         </div>
@@ -94,6 +135,7 @@ function finish(action) {
 </template>
 
 <style scoped>
+.manual-keys {display:flex;flex-wrap:wrap;gap:.4rem}.manual-keys button {min-height:44px;min-width:44px;padding:.3rem}
 .training-grid {display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:.6rem}
 .training-row {grid-template-columns:minmax(0,2fr) minmax(0,1fr) auto;align-items:end}
 .training-preview {max-height:32rem;overflow:auto;padding:.25rem}

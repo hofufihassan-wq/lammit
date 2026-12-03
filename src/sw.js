@@ -2,7 +2,21 @@ const cacheName = '__CACHE__'
 const files = __FILES__
 
 self.addEventListener('install', event => {
-  event.waitUntil(caches.open(cacheName).then(cache => cache.addAll(files)).then(() => self.skipWaiting()))
+  event.waitUntil((async()=>{
+    const cache=await caches.open(cacheName)
+    try {
+      await cache.addAll(files.map(file=>new Request(new URL(file,self.registration.scope),{cache:'reload'})))
+      const index=await cache.match('./index.html')
+      const html=index && await index.text()
+      // The hosting CDN can briefly return an index from a different release.
+      const entry=files.find(path=>/^\.\/assets\/index-[^/]+\.js$/u.test(path))
+      if (!html || !entry || !html.includes(entry)) throw new Error('Inconsistent release assets')
+    } catch (error) {
+      await caches.delete(cacheName)
+      throw error
+    }
+    await self.skipWaiting()
+  })())
 })
 self.addEventListener('activate', event => {
   event.waitUntil((async()=>{
@@ -15,15 +29,12 @@ self.addEventListener('fetch', event => {
   if (event.request.method !== 'GET' || new URL(event.request.url).origin !== location.origin) return
   event.respondWith(caches.open(cacheName).then(async cache => {
     if (event.request.mode === 'navigate') return (await cache.match('./index.html')) || fetch(event.request)
-    const cached=await cache.match(event.request,{ignoreVary:true})
+    let cached=await cache.match(event.request,{ignoreVary:true})
     const pathname=new URL(event.request.url).pathname
-    if (!cached) {
-      if (pathname.startsWith(new URL('./assets/',self.registration.scope).pathname)) {
-        const prior=await caches.match(event.request,{ignoreVary:true})
-        if (prior) return prior
-      }
-      return fetch(event.request)
+    if (!cached && pathname.startsWith(new URL('./assets/',self.registration.scope).pathname)) {
+      cached=await caches.match(event.request,{ignoreVary:true})
     }
+    if (!cached) return fetch(event.request)
     const range=event.request.headers.get('Range')
     return range && new URL(event.request.url).pathname.endsWith('.mp3') ? audioRange(cached,range) : cached
   }))

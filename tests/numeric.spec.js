@@ -3,7 +3,8 @@ import {expect,test} from '@playwright/test'
 test('numeric idle advance keeps the same focused input and confirms the last answer',async({page})=>{
   await page.goto('/')
   await page.getByRole('navigation',{name:'التنقل الرئيسي'}).getByRole('button',{name:'الإعدادات'}).click()
-  await page.getByRole('checkbox',{name:'الانتقال التلقائي بعد كتابة العدد'}).check()
+  await page.getByLabel('الانتقال التلقائي بعد كتابة العدد').selectOption('true')
+  await page.getByLabel('لوحة الأرقام',{exact:true}).selectOption('device')
   await page.getByLabel('مهلة التوقف بعد الكتابة').selectOption('500')
   await page.getByRole('navigation',{name:'التنقل الرئيسي'}).getByRole('button',{name:'الرئيسية'}).click()
   await page.getByRole('button',{name:'بدء اختبار جديد'}).click()

@@ -40,7 +40,7 @@ export function makeAudioFeedback(onError) {
     })
   }
   function ui(key) {
-    if (!settings?.sound || !settings[key]) return
+    if (!settings?.sound || !settings[key] || globalThis.document?.hidden) return
     void player.play(key,[effectTrack(key)])
   }
   function preview({kind,effect}) {
@@ -54,7 +54,7 @@ export function makeAudioFeedback(onError) {
     void player.play('preview',[track])
   }
   function result(tier,{finish=false}={}) {
-    if (!settings?.sound) return
+    if (!settings?.sound || globalThis.document?.hidden) return
     const entry=settings.scoreSound?feedback[tier]:null
     const tracks=finish && settings.finish?[{...effectTrack('finish'),option:'finish'}]:[]
     if (entry) {

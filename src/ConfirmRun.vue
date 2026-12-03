@@ -29,9 +29,9 @@ defineEmits(['back','submit'])
         <div class="row between"><span class="confirm-number">{{i+1}}</span><Bookmark v-if="run.marked.includes(q.id)" :size="17" aria-label="محدد للمراجعة"/></div>
         <h2 dir="auto">{{q.text}}</h2>
         <img v-if="q.image" class="attachment" :src="q.image" alt="صورة السؤال">
-        <div class="confirm-answer" :class="{muted:!answered(run.answers[q.id])}">
-          <small>{{answered(run.answers[q.id])?'إجابتك':'لم تُجب'}}</small>
-          <p v-if="answered(run.answers[q.id])" dir="auto">{{displayAnswer(q,run.answers[q.id])}}</p>
+        <div class="confirm-answer" :class="{muted:!answered(run.answers[q.id],q)}">
+          <small>{{answered(run.answers[q.id],q)?'إجابتك':'لم تُجب'}}</small>
+          <p v-if="answered(run.answers[q.id],q)" dir="auto">{{displayAnswer(q,run.answers[q.id])}}</p>
           <template v-if="q.type!=='text'">
             <img v-for="option in q.options.filter(o=>o.id===run.answers[q.id] && o.image)" :key="option.id" class="attachment" :src="option.image" alt="صورة الإجابة المختارة">
           </template>

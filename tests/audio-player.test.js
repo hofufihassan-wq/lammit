@@ -130,3 +130,22 @@ test('falls back to an activated media element and stops it on interruption',asy
   await run
   assert.equal(media.playing,false)
 })
+
+test('an interrupted media activation cannot authorize a later attempt',async()=>{
+  const finish=[]
+  const media={pause(){},play(){return new Promise(resolve=>finish.push(resolve))}}
+  const player=createAudioPlayer({createAudioContext:()=>null,createMedia:()=>media})
+  player.configure(settings)
+  const obsolete=player.unlock()
+  player.interrupt()
+  const next=player.unlock()
+  finish[0]()
+  assert.equal(await obsolete,false)
+  finish[1]()
+  assert.equal(await next,true)
+  const play=player.play('preview',[voice('recorded.mp3')])
+  assert.equal(media.src,'recorded.mp3')
+  player.interrupt()
+  finish[2]()
+  await play
+})
