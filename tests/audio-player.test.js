@@ -27,7 +27,7 @@ test('audio settings migrate the shared volume, clamp new levels, and retain swi
     ...audioDefaults,voiceVolume:60,effectsVolume:60,click:true,sound:true
   })
   assert.deepEqual(audioSettings({volume:60,voice:'female',voiceVolume:10,effectsVolume:-3}),{
-    ...audioDefaults,voiceVolume:10,effectsVolume:0
+    ...audioDefaults,voice:'female',voiceVolume:10,effectsVolume:0
   })
 })
 
@@ -116,4 +116,17 @@ test('failing files are retried and replacing a pending job never starts the old
   assert.equal(started.length,1)
   started[0].onended()
   await next
+})
+
+test('falls back to an activated media element and stops it on interruption',async()=>{
+  const media={playing:false,pause(){this.playing=false},play(){this.playing=true;return Promise.resolve()}}
+  const player=createAudioPlayer({createAudioContext:()=>null,createMedia:()=>media})
+  player.configure(settings)
+  assert.equal(await player.unlock(),true)
+  const run=player.play('preview',[voice('recorded.mp3')])
+  assert.equal(media.src,'recorded.mp3')
+  assert.equal(media.volume,.65)
+  player.interrupt()
+  await run
+  assert.equal(media.playing,false)
 })

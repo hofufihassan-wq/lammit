@@ -2,14 +2,15 @@ import { feedback } from './audio-policy.js'
 import { createAudioPlayer } from './audio-player.js'
 
 const effects=import.meta.glob('./assets/audio/effects/*.mp3',{eager:true,query:'?url',import:'default'})
-const voices=import.meta.glob('./assets/audio/voices/male/*.mp3',{eager:true,query:'?url',import:'default'})
+const voices=import.meta.glob('./assets/audio/voices/*/*.mp3',{eager:true,query:'?url',import:'default'})
 const effectFilenames={click:'button',lightApplause:'light-applause',encourage:'encouragement'}
 const effectUrl=effect=>effects[`./assets/audio/effects/${effectFilenames[effect] || effect}.mp3`]
-const voiceUrl=tier=>voices[`./assets/audio/voices/male/${tier}.mp3`]
+const voiceUrl=(tier,voice='male')=>voices[`./assets/audio/voices/${voice}/${tier}.mp3`]
 const effectTrack=effect=>({kind:'effect',url:effectUrl(effect)})
 
 
 export const narrationAvailable=Object.keys(feedback).every(tier=>Boolean(voiceUrl(tier)))
+export const femaleAvailable=Object.keys(feedback).every(tier=>Boolean(voiceUrl(tier,'female')))
 export const effectAvailability=Object.fromEntries(
   ['click','transition','finish','applause','lightApplause','success','surprise','encourage','calm']
     .map(effect=>[effect,Boolean(effectUrl(effect))])
@@ -19,8 +20,9 @@ export function makeAudioFeedback(onError) {
   const player=createAudioPlayer({onError})
   let settings
   let warmed=false
-  const voiceTrack=tier=>({kind:'voice',url:voiceUrl(tier)})
+  const voiceTrack=tier=>({kind:'voice',url:voiceUrl(tier,settings.voice) || voiceUrl(tier)})
   function configure(next) {
+    if (settings?.voice!==next.voice) warmed=false
     settings=next
     player.configure(next)
     if (!next.sound) warmed=false
@@ -33,7 +35,7 @@ export function makeAudioFeedback(onError) {
       void player.preload([
         effectUrl('click'),effectUrl('transition'),effectUrl('finish'),
         ...Object.values(effects),
-        ...Object.keys(feedback).map(tier=>voiceUrl(tier))
+        ...Object.keys(feedback).map(tier=>voiceTrack(tier).url)
       ])
     })
   }
@@ -61,5 +63,5 @@ export function makeAudioFeedback(onError) {
     }
     void player.play(entry?'result':'finish',tracks)
   }
-  return {configure,unlock,ui,preview,result,dispose:player.stop}
+  return {configure,unlock,ui,preview,result,interrupt:player.interrupt,dispose:player.interrupt}
 }

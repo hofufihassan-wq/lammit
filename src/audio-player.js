@@ -26,8 +26,12 @@ const createContext=()=>{
   return Audio?new Audio():null
 }
 
-export function createAudioPlayer({createAudioContext=createContext,loadBytes=fetchBytes,onError=()=>{}}={}) {
-  let context, resuming, active, settings
+const silence='data:audio/wav;base64,UklGRnQAAABXQVZFZm10IBAAAAABAAEAQB8AAEAfAAABAAgAZGF0YVAAAACAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgA=='
+const createElement=()=>typeof Audio==='function' ? new Audio() : null
+
+export function createAudioPlayer({createAudioContext=createContext,createMedia=createElement,loadBytes=fetchBytes,onError=()=>{}}={}) {
+  let context, resuming, active, settings, media, priming
+  let mediaReady=false, useMedia=false
   const buffers=new Map(), reported=new Set()
   function report(key,message) {
     if (reported.has(key)) return
@@ -53,42 +57,104 @@ export function createAudioPlayer({createAudioContext=createContext,loadBytes=fe
       stop()
       return
     }
+    if (active.media) setMediaVolume(active.track)
     if (active.gain) {
       const volume=gainValue(active.track)
       active.gain.gain.setTargetAtTime(volume,context.currentTime,.012)
     }
   }
+  function primeMedia() {
+    if (mediaReady) return Promise.resolve(true)
+    if (priming) return priming
+    try {
+      media ||= createMedia()
+      if (!media) return Promise.resolve(false)
+      media.src=silence
+      priming=withTimeout(media.play(),waits.resume,()=>media.pause()).then(()=>{
+        mediaReady=true
+        return true
+      }).catch(()=>false).finally(()=>{priming=null})
+      return priming
+    } catch { return Promise.resolve(false) }
+  }
+  function setMediaVolume(track) {
+    const volume=gainValue(track)
+    media.muted=volume===0
+    media.volume=volume
+  }
+  function startMediaTrack(job,track) {
+    return new Promise((resolve,reject)=>{
+      let timer, ended=false
+      function close(error) {
+        if (ended) return
+        ended=true
+        if (error) mediaReady=false
+        clearTimeout(timer)
+        job.cancel=null
+        job.media=false
+        media.onended=null
+        media.onerror=null
+        media.pause()
+        if (error) reject(error)
+        else resolve()
+      }
+      job.track=track
+      job.media=true
+      job.cancel=()=>close()
+      media.onended=()=>close()
+      media.onerror=()=>close(new Error('Media playback failed'))
+      media.src=track.url
+      setMediaVolume(track)
+      timer=setTimeout(()=>close(new Error('Media playback timed out')),30000)
+      try {
+        Promise.resolve(media.play()).catch(error=>{
+          if (active===job) close(error)
+        })
+      } catch (error) { close(error) }
+    })
+  }
+  function interrupt() {
+    stop()
+    mediaReady=false
+    media?.pause()
+  }
   function unlock() {
     if (!settings?.sound) return Promise.resolve(false)
     if (resuming) return resuming
-    try {
-      if (!context) {
+    if (!context) {
+      try {
         context=createAudioContext()
         context?.addEventListener?.('statechange',()=>{
-          if (context.state!=='running' && !resuming) stop()
+          if (context.state!=='running' && !resuming && !active?.media) stop()
         })
-      }
+      } catch { context=null }
     }
-    catch { context=null }
-    if (!context) {
-      report('unsupported','تعذّر تهيئة الصوت في هذا المتصفح.')
-      return Promise.resolve(false)
+    if (context?.state==='running' && !useMedia) {
+      reported.delete('resume')
+      return Promise.resolve(true)
     }
-    if (context.state==='running') {reported.delete('resume');return Promise.resolve(true)}
-    try {
-      // resume() must be called synchronously from the activation event.
-      resuming=withTimeout(context.resume(),waits.resume).then(()=>{
-        if (context.state!=='running') throw new Error('AudioContext is not running')
+    const fallback=primeMedia()
+    async function useFallback() {
+      if (await fallback) {
+        useMedia=true
         reported.delete('resume')
         return true
-      }).catch(()=>{
-        report('resume','تعذّر بدء الصوت. اضغط داخل الصفحة ثم جرّب الصوت مجددًا.')
-        return false
-      }).finally(()=>{resuming=null})
+      }
+      report('resume','تعذّر بدء الصوت. اضغط داخل الصفحة ثم جرّب الصوت مجددًا.')
+      return false
+    }
+    try {
+      // Both paths start within the activation event.
+      resuming=(context ? withTimeout(context.resume(),waits.resume).then(()=>{
+        if (context.state!=='running') return useFallback()
+        useMedia=false
+        reported.delete('resume')
+        return true
+      }).catch(useFallback) : useFallback()).finally(()=>{resuming=null})
       return resuming
     } catch {
-      report('resume','تعذّر بدء الصوت. اضغط داخل الصفحة ثم جرّب الصوت مجددًا.')
-      return Promise.resolve(false)
+      resuming=useFallback().finally(()=>{resuming=null})
+      return resuming
     }
   }
   function load(url) {
@@ -109,18 +175,18 @@ export function createAudioPlayer({createAudioContext=createContext,loadBytes=fe
     return buffers.get(url)
   }
   async function preload(urls) {
-    if (!context || !settings?.sound) return
+    if (!context || useMedia || !settings?.sound) return
     for (const url of new Set(urls.filter(Boolean))) {
       if (!settings.sound) break
       await load(url)
     }
   }
   function startTrack(job,track,buffer) {
-    return new Promise(resolve=>{
+    return new Promise((resolve,reject)=>{
       const source=context.createBufferSource()
       const gain=context.createGain()
       let ended=false
-      function close() {
+      function close(error) {
         if (ended) return
         ended=true
         source.onended=null
@@ -128,7 +194,8 @@ export function createAudioPlayer({createAudioContext=createContext,loadBytes=fe
         gain.disconnect()
         job.cancel=null
         job.gain=null
-        resolve()
+        if (error) reject(error)
+        else resolve()
       }
       job.track=track
       job.gain=gain
@@ -140,18 +207,18 @@ export function createAudioPlayer({createAudioContext=createContext,loadBytes=fe
       source.buffer=buffer
       source.connect(gain)
       gain.connect(context.destination)
-      source.onended=close
+      source.onended=()=>close()
       try { source.start() }
-      catch (error) { close(); throw error }
+      catch (error) { close(error) }
     })
   }
   async function play(key,tracks) {
-    if (!settings?.sound || !context) return
+    if (!settings?.sound || (!context && !resuming && !mediaReady)) return
     if (key==='preview') {
       reported.delete('resume')
       for (const track of tracks) reported.delete(track.url)
     }
-    if (!resuming && context.state!=='running') {
+    if (!resuming && !mediaReady && context?.state!=='running') {
       report('resume','أوقف المتصفح الصوت مؤقتًا. اضغط داخل الصفحة لاستئنافه.')
       return
     }
@@ -164,25 +231,31 @@ export function createAudioPlayer({createAudioContext=createContext,loadBytes=fe
     try {
       if (resuming && !await resuming) return
       for (const track of clips) {
-        if (active!==job || !settings.sound || context.state!=='running') return
+        if (active!==job || !settings.sound) return
         if (!gainValue(track) || !available(track)) continue
-        if (track.speak) {
-          job.track=track
-          const speech=track.speak(gainValue(track))
-          job.cancel=speech.stop
-          await speech.done
-          job.cancel=null
+        if (mediaReady && (useMedia || context?.state!=='running')) {
+          await startMediaTrack(job,track)
           continue
         }
+        if (context?.state!=='running') return
         const buffer=await load(track.url)
-        if (active!==job || !settings.sound || context.state!=='running') return
-        if (buffer && gainValue(track) && available(track)) await startTrack(job,track,buffer)
+        if (active!==job || !settings.sound) return
+        if (!gainValue(track) || !available(track)) continue
+        if (buffer && context.state==='running') {
+          try { await startTrack(job,track,buffer) }
+          catch (error) {
+            if (!mediaReady || active!==job) throw error
+            await startMediaTrack(job,track)
+          }
+        } else if (mediaReady) await startMediaTrack(job,track)
+
       }
     } catch {
+      if (job.media || useMedia) mediaReady=false
       report('playback','تعذّر تشغيل المقطع الصوتي على هذا الجهاز.')
     } finally {
       if (active===job) active=null
     }
   }
-  return {configure,unlock,preload,play,stop}
+  return {configure,unlock,preload,play,stop,interrupt}
 }

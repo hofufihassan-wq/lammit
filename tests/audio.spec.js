@@ -186,6 +186,16 @@ test('pre-recorded Arabic previews play offline without browser speech voices',a
     await panel.getByRole('button',{name:'جرّب '+effect,exact:true}).click()
     await expect.poll(()=>page.evaluate(()=>window.voicePreviews.length)).toBe(index+2)
   }
+  await panel.getByLabel('صوت التعليق').selectOption('female')
+  await panel.getByRole('button',{name:'جرّب صوت المرأة'}).click()
+  await expect.poll(()=>page.evaluate(()=>window.voicePreviews.length)).toBe(effects.length+2)
+  const audioRange=await page.evaluate(async()=>{
+    const cache=await caches.open((await caches.keys()).find(key=>key.startsWith('ikhtabirni-')))
+    const track=(await cache.keys()).find(request=>request.url.endsWith('.mp3'))
+    const response=await fetch(track.url,{headers:{Range:'bytes=0-31'}})
+    return [response.status,response.headers.get('Content-Type'),(await response.arrayBuffer()).byteLength]
+  })
+  expect(audioRange).toEqual([206,'audio/mpeg',32])
   const clips=await page.evaluate(()=>window.voicePreviews)
   expect(clips[0]>.6 && clips.every(duration=>duration>0)).toBeTruthy()
 })

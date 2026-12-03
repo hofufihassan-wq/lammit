@@ -28,7 +28,7 @@ import { answered, copy, correctAnswer, createRun, date, duration, grade, id, la
 import { csv, importLibrary, safeImage } from './imports'
 import { download, imageFile, load, save } from './storage'
 import { isHexColor, nextTheme, palette, themeLabels } from './appearance'
-import { effectAvailability, makeAudioFeedback, narrationAvailable } from './audio-feedback'
+import { effectAvailability, femaleAvailable, makeAudioFeedback, narrationAvailable } from './audio-feedback'
 import { audioDefaults, audioSettings, feedbackTier } from './audio-policy'
 import { numericDelays } from './numeric'
 import { cleanWheelChance, drawWheelPrize, resultWheel, wheelOptions } from './reward-wheel'
@@ -154,6 +154,7 @@ function audioInteraction(event) {
   audio.unlock()
   if (event.type==='click' && event.target.closest('button')) audio.ui('click')
 }
+function audioVisibility() { if (document.hidden) audio.interrupt() }
 function previewFeedback(track) { audioError.value=''; audio.preview(track) }
 function resetAudio() {
   Object.assign(state.settings,audioDefaults)
@@ -529,6 +530,8 @@ async function initialize() {
 }
 onMounted(async()=>{
   system.addEventListener('change',syncSystem)
+  document.addEventListener('visibilitychange',audioVisibility)
+  window.addEventListener('pagehide',audio.interrupt)
   try { localStorage.removeItem('ikhtabirni-cloud-v1') } catch { /* Storage may be unavailable in private browsing. */ }
   try {
     const stored=await initialize()
@@ -544,7 +547,7 @@ onMounted(async()=>{
   if (page.value==='home') pauseQuestionClock(state.active)
   interval=setInterval(tick,250)
 })
-onUnmounted(()=>{clearInterval(interval);clearTimeout(toastTimer);system.removeEventListener('change',syncSystem);audio.dispose()})
+onUnmounted(()=>{clearInterval(interval);clearTimeout(toastTimer);system.removeEventListener('change',syncSystem);document.removeEventListener('visibilitychange',audioVisibility);window.removeEventListener('pagehide',audio.interrupt);audio.dispose()})
 </script>
 
 <template>
@@ -712,7 +715,7 @@ onUnmounted(()=>{clearInterval(interval);clearTimeout(toastTimer);system.removeE
       </template>
 
       <SettingsView v-else-if="page==='settings'" :settings="state.settings" :audio-status="audioStatus"
-        :narration-available="narrationAvailable" :effect-availability="effectAvailability"
+        :narration-available="narrationAvailable" :female-available="femaleAvailable" :effect-availability="effectAvailability"
         @preview="previewFeedback" @reset-audio="resetAudio">
         <template #backup>
           <div class="stack">

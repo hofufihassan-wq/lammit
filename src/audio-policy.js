@@ -9,6 +9,7 @@ export function audioSettings(input) {
   for (const key of ['sound','voiceEnabled','click','transition','finish','scoreSound']) {
     if (typeof input?.[key]==='boolean') settings[key]=input[key]
   }
+  if (input?.voice==='female') settings.voice='female'
   settings.voiceVolume=volume(input?.voiceVolume,volume(input?.volume,audioDefaults.voiceVolume))
   settings.effectsVolume=volume(input?.effectsVolume,volume(input?.volume,audioDefaults.effectsVolume))
   return settings

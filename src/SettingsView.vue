@@ -15,7 +15,7 @@ import { palette } from './appearance'
 const props = defineProps({
   settings:{type:Object,required:true},
   audioStatus:{type:String,default:''},
-  narrationAvailable:Boolean,
+  narrationAvailable:Boolean, femaleAvailable:Boolean,
   effectAvailability:Object
 })
 const emit = defineEmits(['preview','reset-audio'])
@@ -225,9 +225,12 @@ const clickSection = key => {
           <div class="settings-audio-group">
             <h3><Mic :size="17" aria-hidden="true"/> الصوت البشري</h3>
             <SettingSwitch v-model="settings.voiceEnabled" label="تشغيل الصوت البشري"/>
+            <label v-if="femaleAvailable">صوت التعليق
+              <select v-model="settings.voice"><option value="male">رجل</option><option value="female">امرأة</option></select>
+            </label>
             <button type="button" class="align-start" :disabled="!settings.sound || !settings.voiceVolume || !narrationAvailable"
               @click="emit('preview',{kind:'voice'})">
-              <Play :size="15" aria-hidden="true"/> جرّب صوت الرجل
+              <Play :size="15" aria-hidden="true"/> {{settings.voice==='female' ? 'جرّب صوت المرأة' : 'جرّب صوت الرجل'}}
             </button>
             <label class="settings-range">
               <span>مستوى الصوت البشري <span class="settings-range-value" aria-hidden="true">{{ settings.voiceVolume }}٪</span></span>
