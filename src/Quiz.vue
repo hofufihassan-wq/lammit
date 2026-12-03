@@ -127,7 +127,7 @@ function pressNumber(key) {
           :inputmode="siteKeyboard ? 'none' : kind==='integer' ? 'numeric' : 'decimal'"
           autocomplete="off" autocapitalize="off" autocorrect="off" :spellcheck="false" enterkeyhint="next"
           :value="run.answers[current.id] || ''" :readonly="siteKeyboard" :disabled="run.locked[current.id]"
-          aria-label="إجابتك" dir="ltr" @input="editNumber($event.target.value)" @keydown.enter.prevent="!$event.repeat && advanceNumber()">
+          aria-label="إجابتك" placeholder="الناتج" dir="ltr" @input="editNumber($event.target.value)" @keydown.enter.prevent="!$event.repeat && advanceNumber()">
         <NumericKeypad v-if="kind && siteKeyboard" :kind="kind" :disabled="run.locked[current.id]" @key="pressNumber" @next="advanceNumber"/>
         <div v-if="kind && !siteKeyboard" class="row wrap numeric-symbols" aria-label="رموز الإجابة">
           <button type="button" :disabled="run.locked[current.id]" aria-label="إشارة سالبة" @pointerdown.prevent @click="pressNumber('-')">−</button>
@@ -139,7 +139,7 @@ function pressNumber(key) {
         </button>
         <div class="row wrap">
           <button v-if="run.options.back" :disabled="!canMove(previousQuestion)" @click="move(previousQuestion)"><ArrowRight :size="17"/> السابق</button>
-          <button v-if="nextQuestion>=0" class="primary" :disabled="!canMove(nextQuestion)" @click="move(nextQuestion)">التالي <ArrowLeft :size="17"/></button>
+          <button v-if="nextQuestion>=0 && !(focusMode && kind && siteKeyboard)" class="primary" :disabled="!canMove(nextQuestion)" @click="move(nextQuestion)">التالي <ArrowLeft :size="17"/></button>
           <button v-if="run.options.skip && nextQuestion>=0" @click="move(nextQuestion)">تخطي السؤال</button>
           <button v-if="run.options.mark" :class="{selected:isMarked(current.id)}" :aria-pressed="isMarked(current.id)" @click="emit('mark')"><Bookmark :size="17"/> مراجعة لاحقًا</button>
         </div>
