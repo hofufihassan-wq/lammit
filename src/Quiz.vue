@@ -42,9 +42,24 @@ watch(current,()=>{
 function focusNumeric() {
   if (kind.value && !siteKeyboard.value) numericInput.value?.focus({preventScroll:true})
 }
-onMounted(focusNumeric)
+function keepInputVisible() {
+  const input=numericInput.value
+  const viewport=window.visualViewport
+  if (!input || input!==document.activeElement || !viewport) return
+  const {top,bottom}=input.getBoundingClientRect()
+  if (top<viewport.offsetTop || bottom>viewport.offsetTop+viewport.height) {
+    input.scrollIntoView({block:'nearest',inline:'nearest'})
+  }
+}
+onMounted(()=>{
+  focusNumeric()
+  window.visualViewport?.addEventListener('resize',keepInputVisible)
+})
 watch([kind,siteKeyboard],()=>nextTick(focusNumeric))
-onBeforeUnmount(cancelAdvance)
+onBeforeUnmount(()=>{
+  cancelAdvance()
+  window.visualViewport?.removeEventListener('resize',keepInputVisible)
+})
 function move(i) {
   cancelAdvance()
   if (!advancing && canMove(i)) {
@@ -106,7 +121,7 @@ function pressNumber(key) {
     <div class="quiz-grid" :class="{'with-map':run.options.map}">
       <section class="panel stack question-card" :class="{numerical:kind}">
         <p v-if="feedback" role="status" class="muted practice-feedback">المسألة السابقة · {{feedback}}</p>
-        <h2 dir="auto">{{current.text}}</h2>
+        <h2 dir="auto" aria-live="polite">{{current.text}}</h2>
         <img v-if="current.image" class="question-image" :src="current.image" alt="صورة السؤال">
         <input v-if="kind" ref="numericInput" class="numeric-answer" type="text"
           :inputmode="siteKeyboard ? 'none' : kind==='integer' ? 'numeric' : 'decimal'"

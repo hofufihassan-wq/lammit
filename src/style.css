@@ -215,3 +215,18 @@ progress::-webkit-progress-value {background:var(--control-accent);transition:wi
     font-size:max(16px,1rem);
   }
 }
+
+body {
+  padding-top:env(safe-area-inset-top,0px);
+  padding-right:env(safe-area-inset-right,0px);
+  padding-bottom:env(safe-area-inset-bottom,0px);
+  padding-left:env(safe-area-inset-left,0px);
+}
+.app {
+  min-height:calc(100vh - env(safe-area-inset-top,0px) - env(safe-area-inset-bottom,0px));
+  min-height:calc(100dvh - env(safe-area-inset-top,0px) - env(safe-area-inset-bottom,0px));
+}
+@media (pointer:coarse) {
+  .topbar button,.quiz button,.dialog button,.section-tile button,.settings-sections button {min-height:44px}
+  .dialog-heading button {min-width:44px}
+}

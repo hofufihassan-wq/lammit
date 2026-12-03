@@ -47,3 +47,19 @@ for (const device of ['iPhone 13','iPad (gen 7)']) {
     } finally { await context.close() }
   })
 }
+
+test('main navigation fits narrow and split-screen touch viewports',async({browser,baseURL})=>{
+  const context=await browser.newContext({baseURL,isMobile:true,hasTouch:true})
+  try {
+    const page=await context.newPage()
+    for (const [width,height] of [[320,568],[390,844],[844,390],[475,950],[1024,768],[1366,1024]]) {
+      await page.setViewportSize({width,height})
+      await page.goto('/')
+      const nav=page.getByRole('navigation',{name:'التنقل الرئيسي'})
+      const libraries=nav.getByRole('button',{name:'مكتباتي'})
+      await expect(libraries).toBeVisible()
+      expect((await libraries.boundingBox()).height).toBeGreaterThanOrEqual(44)
+      expect(await page.evaluate(()=>document.documentElement.scrollWidth)).toBeLessThanOrEqual(width)
+    }
+  } finally { await context.close() }
+})
