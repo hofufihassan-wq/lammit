@@ -11,7 +11,7 @@ const plainNumber = value => value.replace(/[\u2066-\u2069]/gu,'')
 
 function withOptions(question,type,text,choices,correct,explanation = question.explanation) {
   const options=choices.map((choice,index)=>({id:`${question.id}-${type}-${index}`,text:String(choice),image:''}))
-  return {...question,type,text,options,correct:options[correct].id,accepted:[],manual:false,explanation}
+  return {...question,sourceId:question.id,type,text,options,correct:options[correct].id,accepted:[],manual:false,explanation}
 }
 
 function mathFormat(question,type) {
@@ -98,7 +98,10 @@ export function quizLibraryQuestions(library,form={}) {
       })
     }
   }
-  return filterQuestionsByType(questions,form.questionType ?? form.options?.questionType,library?.id)
+  const formatted=filterQuestionsByType(questions,form.questionType ?? form.options?.questionType,library?.id)
+  const ids=form.exact?.[library?.id]
+  const exact=Array.isArray(ids) ? new Set(ids) : null
+  return exact ? formatted.filter(q=>exact.has(q.sourceId || q.id)) : formatted
 }
 
 export function selectedQuizQuestions(libraries,form={}) {

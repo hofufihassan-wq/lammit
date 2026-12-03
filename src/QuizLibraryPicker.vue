@@ -23,7 +23,7 @@ const mathCounts=computed(()=>{
   const counts=new Map()
   const questions=math.value?.questions || []
   const type=props.form.questionType ?? props.form.options?.questionType
-  const available=new Set(filterQuestionsByType(questions,type,mathLibraryId).map(question=>question.id))
+  const available=new Set(filterQuestionsByType(questions,type,mathLibraryId).map(question=>question.sourceId || question.id))
   for (const question of questions) {
     if (!available.has(question.id)) continue
     const folder=questionFolder(question)

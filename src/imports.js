@@ -1,3 +1,4 @@
+import { validateSections } from './sections.js'
 import { validFolder } from './library-folders.js'
 import { choice, id, normalize, question, valid } from './model.js'
 export const columns = ['type','question','options','answer','points','explanation','manual']
@@ -75,13 +76,19 @@ export function previewQuestions(rows, existing) {
 export const safeImage = value => typeof value === 'string' && /^data:image\/(png|jpeg|webp|gif|avif);base64,[A-Za-z0-9+/=]+$/.test(value) ? value : ''
 export function importLibrary(raw) {
   if (typeof raw?.name !== 'string' || !raw.name.trim() || !Array.isArray(raw.questions)) throw new Error('تنسيق المكتبة غير صالح.')
+  const sections=raw.sections===undefined ? undefined : validateSections(raw.sections)
+  const sectionKeys=new Set(sections?.map(section=>section.id))
   const questions = raw.questions.map(row => {
     const item = previewQuestions([row],[])[0]
     if (item.state !== 'valid') throw new Error('تحتوي المكتبة على سؤال غير صالح.')
     const folder=validFolder(row.folder)
     if (folder) item.q.folder=folder
+    if (typeof row.sectionId==='string') {
+      if (sections && row.sectionId && !sectionKeys.has(row.sectionId)) throw new Error('يوجد سؤال مرتبط بقسم غير موجود.')
+      item.q.sectionId=row.sectionId
+    }
     return item.q
   })
   return {id:id(),name:raw.name.trim(),description:String(raw.description ?? ''), color:/^#[0-9a-f]{6}$/i.test(raw.color) ? raw.color : '#8b7cf6',
-    icon:String(raw.icon ?? 'book'),image:safeImage(raw.image),updated:Date.now(),questions}
+    icon:String(raw.icon ?? 'book'),image:safeImage(raw.image),updated:Date.now(),questions,sections}
 }

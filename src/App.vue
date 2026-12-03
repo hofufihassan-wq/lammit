@@ -5,6 +5,7 @@ import {
   Copy, Download, FileQuestion, GripVertical, History, House, Moon, Pencil, Play, Plus, Search,
   Settings, Sun, Trash2, Upload, X
 } from '@lucide/vue'
+import LibrarySections from './LibrarySections.vue'
 import TrainingBuilder from './TrainingBuilder.vue'
 import HomeDashboard from './HomeDashboard.vue'
 import QuestionEditor from './QuestionEditor.vue'
@@ -21,7 +22,7 @@ import SettingsView from './SettingsView.vue'
 import ParticipantPicker from './ParticipantPicker.vue'
 import QuizLibraryPicker from './QuizLibraryPicker.vue'
 import QuizTiming from './QuizTiming.vue'
-import { filterQuestionsByType, selectedQuizQuestions } from './quiz-selection'
+import { filterQuestionsByType, quizLibraryQuestions, selectedQuizQuestions } from './quiz-selection'
 import { resumeQuestionClock, pauseQuestionClock, advanceQuestionClock, expireQuestion } from './question-clock'
 import { answered, copy, correctAnswer, createRun, date, duration, grade, id, labels, preferences, summary } from './model'
 import { csv, importLibrary, safeImage } from './imports'
@@ -41,6 +42,7 @@ const audio = makeAudioFeedback(message=>{audioError.value=message})
 const audioStatus = computed(() => audioError.value || (narrationAvailable
   ? 'التعليق العربي متاح دون اتصال.'
   : 'تعذّر تحميل بعض مقاطع التعليق العربي.'))
+const editorSection=ref(undefined)
 const editor = ref(null), editorKey = ref(0), libraryForm = ref(null), moveTo = ref('')
 const mathOperation = ref(''), mathNumber = ref(0)
 const selected = ref([]), drag = ref(''), questionSearch = ref(''), questionType = ref('')
@@ -252,11 +254,11 @@ async function importLibraries(event) {
     state.libraries.push(...libraries); toast('تم استيراد المكتبات')
   } catch (err) { toast(err.message) }
 }
-function editQuestion(q) { editor.value=q || null; editorKey.value++; showModal('question') }
+function editQuestion(q,section) { editorSection.value=section; editor.value=q || null; editorKey.value++; showModal('question') }
 function saveQuestion(q,again) {
   const index=library.value.questions.findIndex(x=>x.id===q.id)
-  if (index<0) library.value.questions.push(assignMathFolder(q))
-  else library.value.questions.splice(index,1,assignMathFolder(q,library.value.questions[index]))
+  if (index<0) library.value.questions.push(editorSection.value===undefined ? assignMathFolder(q) : {...q,sectionId:editorSection.value})
+  else library.value.questions.splice(index,1,assignMathFolder({...q,sectionId:library.value.questions[index].sectionId},library.value.questions[index]))
   changed()
   if (!again) close()
   toast('تم حفظ السؤال')
@@ -279,7 +281,7 @@ function reorder(key,index) {
 function moveQuestions() {
   const target=state.libraries.find(l=>l.id===moveTo.value)
   if (!target) return
-  target.questions.push(...library.value.questions.filter(q=>selected.value.includes(q.id)))
+  target.questions.push(...library.value.questions.filter(q=>selected.value.includes(q.id)).map(q=>({...q,sectionId:''})))
   library.value.questions=library.value.questions.filter(q=>!selected.value.includes(q.id))
   target.updated=Date.now(); changed(); selected.value=[]; close()
 }
@@ -287,7 +289,7 @@ function configure(ids=[],retry=null,wrong=false,subset=null) {
   setupError.value=participantError.value=''
   const questions=retry?.questions.filter((_,i)=>!wrong || retry.rows[i].state==='wrong')
   setup.value={name:retry?.name || '',image:retry?.avatar || '',ids:retry?.libraries || ids, size:'all', custom:1,
-    seconds:retry?.seconds || 0, questionType:'', mathSelection:{},
+    seconds:retry?.seconds || 0, questionType:'', mathSelection:{}, exact:{},
     options:{...state.settings,shuffle:retry?.options?.shuffle ?? state.settings.shuffle,
       shuffleOptions:retry?.options?.shuffleOptions ?? state.settings.shuffleOptions},
     retry:retry?{title:retry.title,questions}:null,subset}
@@ -542,7 +544,7 @@ onUnmounted(()=>{clearInterval(interval);clearTimeout(toastTimer);system.removeE
     <header class="topbar">
       <div class="shell header-inner" :class="{'in-quiz':testing}">
         <button class="brand" aria-label="المسابقات، الرئيسية" @click="testing?showModal('exit'):go('home')"><img class="brand-icon" :src="brandIcon" alt=""><span>المسابقات</span></button>
-        <nav v-if="!testing" aria-label="التنقل الرئيسي"><button v-for="n in nav" :key="n.key" :class="{active:page===n.key || n.key==='libraries' && page==='questions'}" :aria-current="page===n.key?'page':undefined" @click="go(n.key)"><component :is="n.icon" :size="17"/>{{n.label}}</button></nav>
+        <nav v-if="!testing" aria-label="التنقل الرئيسي"><button v-for="n in nav" :key="n.key" :class="{active:page===n.key || n.key==='libraries' && ['questions','sections'].includes(page)}" :aria-current="page===n.key?'page':undefined" @click="go(n.key)"><component :is="n.icon" :size="17"/>{{n.label}}</button></nav>
         <button class="theme-button" :aria-label="'الثيم الحالي: '+themeLabels[theme]+'، التبديل إلى '+themeLabels[nextTheme(theme)]" @click="state.settings.theme=nextTheme(theme)">
           <component :is="themeIcons[theme]" :size="18"/><span>{{themeLabels[theme]}}</span>
         </button>
@@ -583,7 +585,7 @@ onUnmounted(()=>{clearInterval(interval);clearTimeout(toastTimer);system.removeE
         </nav>
         <div class="page-title row between wrap"><div><h1>{{isMath && mathNumber ? 'جدول '+arabicNumber.format(mathNumber)+' · '+folderName : isMath && mathOperation ? folderName : library.name}}</h1>
           <p class="muted">{{isMath && mathOperation ? arabicNumber.format(questionScope.length)+' سؤالًا' : library.description || library.questions.length+' سؤال'}}</p></div><div class="row wrap"><button v-if="isMath && mathNumber" :disabled="!questionScope.length" @click="startTableTest"><Play :size="17"/> اختبر هذا الجدول</button><button @click="showModal('bulk')"><Upload :size="17"/> إضافة جماعية</button><button class="primary" @click="editQuestion()"><Plus :size="17"/> إضافة سؤال</button></div></div>
-        <div class="toolbar row wrap"><label class="search grow"><Search :size="18"/><input v-model="questionSearch" aria-label="بحث في الأسئلة" placeholder="بحث في الأسئلة"></label><label class="inline">نوع السؤال<select v-model="questionType"><option value="">الكل</option><option v-for="(label,key) in labels" :key="key" :value="key">{{label}}</option></select></label></div>
+        <div class="toolbar row wrap"><button @click="go('sections')">إدارة الأقسام</button><label class="search grow"><Search :size="18"/><input v-model="questionSearch" aria-label="بحث في الأسئلة" placeholder="بحث في الأسئلة"></label><label class="inline">نوع السؤال<select v-model="questionType"><option value="">الكل</option><option v-for="(label,key) in labels" :key="key" :value="key">{{label}}</option></select></label></div>
         <div v-if="selected.length" class="panel row wrap"><strong>{{selected.length}} محدد</strong><button :disabled="state.libraries.length<2" @click="moveTo='';showModal('move')">نقل إلى مكتبة أخرى</button><button @click="deleteQuestions(selected)">حذف المحدد</button></div>
         <Transition name="folder-content" mode="out-in">
           <MathFolders v-if="exploreMath" :key="mathOperation || 'operations'" :questions="library.questions" :operation="mathOperation"
@@ -605,6 +607,13 @@ onUnmounted(()=>{clearInterval(interval);clearTimeout(toastTimer);system.removeE
         </Transition>
       </template>
 
+      <section v-else-if="page==='sections' && library" class="panel stack">
+        <div class="row between wrap"><h1>أقسام {{library.name}}</h1><button @click="go('questions')">إدارة الأسئلة</button></div>
+        <LibrarySections :library="library" @change="patch=>{Object.assign(library,patch);changed()}"
+          @start="questions=>configure([library.id],null,false,{title:library.name,questions})"
+          @add="section=>editQuestion(null,section)" @edit="editQuestion"/>
+      </section>
+
       <template v-else-if="page==='setup' && setup">
         <div class="page-title"><h1>إعداد الاختبار</h1><p class="muted">اختر الأسئلة والطريقة التي تريد الاختبار بها.</p></div>
         <div v-if="state.active" class="panel row between wrap"><strong>لديك اختبار غير مكتمل</strong><button @click="go('quiz')">استكمال الاختبار</button></div>
@@ -620,7 +629,14 @@ onUnmounted(()=>{clearInterval(interval);clearTimeout(toastTimer);system.removeE
                 <h2>اختر المكتبات</h2>
                 <p v-if="setup.retry">{{setup.retry.title}} · إعادة الاختبار</p>
                 <p v-else-if="setup.subset">{{setup.subset.title}}</p>
-                <QuizLibraryPicker v-else :libraries="state.libraries" :form="setup"/>
+                <template v-else>
+                  <QuizLibraryPicker :libraries="state.libraries" :form="setup"/>
+                  <details v-for="item in state.libraries.filter(item=>setup.ids.includes(item.id))" :key="item.id">
+                    <summary>تحديد أسئلة · {{item.name}}</summary>
+                    <LibrarySections v-model="setup.exact[item.id]" :library="item" :questions="quizLibraryQuestions(item,{...setup,exact:{}}).map(q=>({...q,id:q.sourceId || q.id}))" pick/>
+                    <button v-if="setup.exact[item.id]" type="button" @click="delete setup.exact[item.id]">إلغاء التحديد المخصص</button>
+                  </details>
+                </template>
               </section>
             </div>
             <div class="stack">
