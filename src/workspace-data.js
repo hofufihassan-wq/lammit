@@ -52,6 +52,7 @@ export function snapshot(state) {
     libraries:state.libraries,
     libraryTrash:state.libraryTrash || [],
     trainingTemplates:state.trainingTemplates || [],
+    levels:state.levels || [],
     results:state.results,
     participants:state.participants,
     settings:state.settings,

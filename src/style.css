@@ -75,7 +75,7 @@ input[type=range] {accent-color:var(--control-accent);max-width:20rem}
 .search {border:1px solid var(--border);border-radius:11px;background:var(--field);padding-inline:.7rem;color:var(--muted)}
 .search input {border:none;background:transparent}
 .toolbar {margin-bottom:1rem}
-.library-grid,.setup-grid {display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:1rem;align-items:start}
+.library-grid {display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:1rem;align-items:start}
 .library-card {border-top:3px solid var(--library-color)}
 .library-icon {--tone:var(--library-color)}
 .library-image {width:100%;height:150px;object-fit:cover;border-radius:12px}
@@ -110,7 +110,6 @@ progress::-webkit-progress-value {background:var(--control-accent);transition:wi
 .question-card h2 {font-size:clamp(1.35rem,3vw,2rem);margin-bottom:.35rem}
 .answer {justify-content:start;text-align:start;min-height:55px;overflow-wrap:anywhere}
 .option-number {display:grid;place-items:center;border:1px solid var(--border);border-radius:8px;width:29px;height:29px;flex:none}
-.finish-button {justify-self:end}
 .map-grid {display:grid;grid-template-columns:repeat(4,1fr);gap:.45rem;margin-block:.9rem}
 .map-grid button {padding:.4rem .25rem;position:relative}
 .map-grid button.done {background:color-mix(in srgb,var(--accent) 18%,var(--card))}
@@ -146,7 +145,7 @@ progress::-webkit-progress-value {background:var(--control-accent);transition:wi
   .metric {padding:.72rem;min-height:73px}
   .metric .icon-box {width:34px;height:34px}
   .metric span:not(.icon-box) {font-size:.79rem}
-  .library-grid,.setup-grid,.quiz-grid.with-map {grid-template-columns:1fr}
+  .library-grid,.quiz-grid.with-map {grid-template-columns:1fr}
   .toggle-grid,.theme-grid {grid-template-columns:repeat(2,minmax(0,1fr))}
   .mobile-map {display:inline-flex;justify-self:start}
   .question-map {display:none;grid-row:1}
@@ -190,10 +189,12 @@ progress::-webkit-progress-value {background:var(--control-accent);transition:wi
 .folder-path button {flex:none;min-height:36px;padding-inline:.38rem}
 .folder-path button + button::before {content:'‹';color:var(--muted);margin-inline-end:.2rem}
 .footer-credit {margin-inline-start:auto;font-weight:700}
-.setup-columns {grid-template-columns:minmax(0,1fr) minmax(0,1fr);align-items:start}
-.setup-types {display:grid;gap:.5rem}
+.quiz-setup {max-inline-size:54rem;margin-inline:auto}
+.setup-advanced > div {margin-block:.65rem .35rem}
+.setup-format,.setup-types {display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:.55rem}
+.setup-format :is(select,input) {min-width:0}
 .setup-type {display:flex;min-height:45px;align-items:center;gap:.6rem;border:1px solid var(--border);border-radius:.7rem;padding:.38rem .55rem;cursor:pointer}
-@media(max-width:680px){.setup-columns{grid-template-columns:1fr}}
+@media(max-width:399px){.setup-types{grid-template-columns:1fr}}
 .math-question-grid {display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:.75rem}
 .math-question-grid .question-row {display:grid;grid-template-columns:auto 1fr;align-content:start;gap:.5rem;padding:.8rem}
 .math-question-grid .question-row input {justify-self:end}

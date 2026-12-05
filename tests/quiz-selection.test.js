@@ -37,6 +37,27 @@ test('combines independent tables across operations once and keeps canonical ord
   assert.equal(selected({operation:'add',number:2,tablesByOperation:{}}).length,300)
 })
 
+test('levels filter authored questions and the built-in math tables before formatting',()=>{
+  const custom={id:'custom',questions:[
+    {...general.questions[0],difficulty:'easy'},
+    {...general.questions[1],difficulty:'medium'},
+    {...general.questions[2],difficulty:'hard'},
+    general.questions[3]
+  ]}
+  const libraries=[math,custom]
+  assert.deepEqual(['easy','medium','hard'].map(level=>selectedQuizQuestions(libraries,{ids:[math.id,custom.id],level}).length),[91,121,91])
+  assert.equal(selectedQuizQuestions(libraries,{ids:[math.id,custom.id]}).length,304)
+  const questions=selectedQuizQuestions(libraries,{
+    ids:[math.id],level:'medium',questionType:'choice',
+    mathSelection:{tablesByOperation:{multiply:[3,4,7,8]}}
+  })
+  assert.equal(questions.length,20)
+  assert.ok(questions.every(q=>q.type==='choice'))
+  assert.deepEqual([...new Set(questions.map(q=>questionFolder(q).number))],[4,7])
+  const first={...math.questions[0],difficulty:'hard'}
+  assert.equal(selectedQuizQuestions([{...math,questions:[first]}],{ids:[math.id],level:'hard'})[0],first)
+})
+
 test('explicit other-question selection keeps unfiled math separate from operations',()=>{
   const extra={...math.questions[0],id:'math-extra',text:'قدّر الناتج',accepted:['10']}
   const augmented={...math,questions:[...math.questions,extra]}

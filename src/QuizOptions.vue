@@ -8,13 +8,12 @@ defineProps({ options:{type:Object,required:true} })
 const groups = [
   { title:'الترتيب والتنقل', icon:Shuffle, keys:['shuffle','shuffleOptions','back','skip','edit','mark'] },
   { title:'أثناء الحل', icon:Eye, keys:['map','progress','count','clock'] },
-  { title:'الحفظ والتسليم', icon:FileCheck2, keys:['autosave','confirm','effects'] }
+  { title:'الحفظ والنتيجة', icon:FileCheck2, keys:['autosave','effects'] }
 ]
 
 const details = {
   mark:'إظهار زر «مراجعة لاحقًا» بجانب أزرار التنقل.',
-  progress:'دائرة بجانب اسم المتسابق تتحدّث مع كل إجابة.',
-  confirm:'عرض كل الإجابات في صفحة مراجعة قبل التسليم.'
+  progress:'دائرة بجانب اسم المتسابق تتحدّث مع كل إجابة.'
 }
 </script>
 

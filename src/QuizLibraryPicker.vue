@@ -3,7 +3,7 @@ import { computed } from 'vue'
 import { Check, FolderOpen } from '@lucide/vue'
 import LibraryIcon from './LibraryIcon.vue'
 import { arabicNumber, mathLibraryId, mathOperations, questionFolder, tableNumbers } from './library-folders.js'
-import { filterQuestionsByType, mathTables, quizLibraryQuestions } from './quiz-selection.js'
+import { filterQuizQuestions, mathTables, quizLibraryQuestions } from './quiz-selection.js'
 
 const props=defineProps({
   libraries:{type:Array,required:true},
@@ -22,8 +22,7 @@ const libraryCounts=computed(()=>new Map(props.libraries.map(library=>[
 const mathCounts=computed(()=>{
   const counts=new Map()
   const questions=math.value?.questions || []
-  const type=props.form.questionType ?? props.form.options?.questionType
-  const available=new Set(filterQuestionsByType(questions,type,mathLibraryId).map(question=>question.sourceId || question.id))
+  const available=new Set(filterQuizQuestions(questions,props.form,mathLibraryId).map(question=>question.sourceId || question.id))
   for (const question of questions) {
     if (!available.has(question.id)) continue
     const folder=questionFolder(question)

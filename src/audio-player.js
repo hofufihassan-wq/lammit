@@ -26,6 +26,13 @@ const createContext=()=>{
   return Audio?new Audio():null
 }
 
+function decodeBuffer(context,bytes) {
+  return new Promise((resolve,reject)=>{
+    const decoding=context.decodeAudioData(bytes,resolve,reject)
+    decoding?.then(resolve,reject)
+  })
+}
+
 const silence='data:audio/wav;base64,UklGRnQAAABXQVZFZm10IBAAAAABAAEAQB8AAEAfAAABAAgAZGF0YVAAAACAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgA=='
 const createElement=()=>typeof Audio==='function' ? new Audio() : null
 
@@ -131,6 +138,10 @@ export function createAudioPlayer({createAudioContext=createContext,createMedia=
   function unlock() {
     if (!settings?.sound) return Promise.resolve(false)
     if (resuming) return resuming
+    try {
+      const session=globalThis.navigator?.audioSession
+      if (session && session.type!=='playback') session.type='playback'
+    } catch { /* Continue on browsers that restrict audio session selection. */ }
     if (!context) {
       try {
         context=createAudioContext()
@@ -139,12 +150,12 @@ export function createAudioPlayer({createAudioContext=createContext,createMedia=
         })
       } catch { context=null }
     }
+    const fallback=primeMedia()
     if (context?.state==='running' && !useMedia) {
       reported.delete('resume')
       return Promise.resolve(true)
     }
     const token=activation
-    const fallback=primeMedia()
     async function useFallback() {
       const allowed=await fallback
       if (token!==activation) return false
@@ -176,7 +187,7 @@ export function createAudioPlayer({createAudioContext=createContext,createMedia=
       buffers.set(url,(async()=>{
         try {
           const bytes=await Promise.resolve().then(()=>loadBytes(url))
-          const buffer=await withTimeout(context.decodeAudioData(bytes),waits.decode)
+          const buffer=await withTimeout(decodeBuffer(context,bytes),waits.decode)
           reported.delete(url)
           return buffer
         } catch {

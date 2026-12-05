@@ -3,7 +3,7 @@ import { computed, ref, useId } from 'vue'
 import { Eye, ImagePlus, Keyboard, Plus, Save, Sparkles, Trash2 } from '@lucide/vue'
 import { suggestArithmeticExplanation } from './arithmetic'
 import { isNumericAnswer, numericKind } from './numeric'
-import { choice, copy, labels, question, valid } from './model'
+import { choice, copy, labels, question, quizLevels, valid } from './model'
 import { imageFile } from './storage'
 
 const props = defineProps({ initial:Object })
@@ -74,8 +74,13 @@ function commit(again) {
     </div>
 
     <details class="editor-section">
-      <summary>الصعوبة والتصنيف والوسوم</summary>
-      <label>الصعوبة<select v-model="form.difficulty"><option :value="undefined">غير محددة</option><option value="easy">سهل</option><option value="medium">متوسط</option><option value="hard">صعب</option></select></label>
+      <summary>مستوى السؤال والتصنيف والوسوم</summary>
+      <label>مستوى السؤال
+        <select v-model="form.difficulty">
+          <option :value="undefined">غير محدد</option>
+          <option v-for="(label,value) in quizLevels" :key="value" :value="value">{{label}}</option>
+        </select>
+      </label>
       <label>التصنيف<input v-model="form.category" maxlength="100"></label>
       <label>الوسوم<input v-model="form.tags" maxlength="200" placeholder="مثال: مراجعة، أسبوع ١"></label>
     </details>

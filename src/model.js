@@ -7,16 +7,17 @@ export const id = () => crypto.randomUUID()
 export const copy = value => JSON.parse(JSON.stringify(value))
 export const labels = { boolean: 'صح أو خطأ', choice: 'اختيار من متعدد', text: 'إجابة كتابية' }
 export const statuses = { correct:'صحيحة', wrong:'خاطئة', blank:'متروكة', pending:'بانتظار التصحيح' }
+export const quizLevels = { easy:'المستوى الأول', medium:'المستوى الثاني', hard:'المستوى الثالث' }
 export const flags = {
   shuffle:'خلط الأسئلة', shuffleOptions:'خلط الخيارات', back:'السماح بالرجوع', skip:'السماح بالتخطي',
   edit:'السماح بتعديل الإجابة', mark:'علامة المراجعة', map:'خريطة الأسئلة', progress:'مخطط التقدم بجانب الاسم',
-  count:'عداد الأسئلة', clock:'إظهار المؤقت', autosave:'الحفظ التلقائي', confirm:'تأكيد التسليم', effects:'المؤثرات البصرية'
+  count:'عداد الأسئلة', clock:'إظهار المؤقت', autosave:'الحفظ التلقائي', effects:'المؤثرات البصرية'
 }
 export const preferences = {
   theme:'dark', darkAccent:defaultDark, lightAccent:defaultLight, coffeeShade:defaultCoffee, font:100, motion:true, effects:true, shuffle:false, shuffleOptions:false,
   back:true, skip:true, edit:true, mark:true, map:true, progress:true, count:true, clock:true,
   ...numericPreferences(),
-  autosave:true, confirm:true, ...audioDefaults,
+  autosave:true, sequentialLevels:false, ...audioDefaults,
   explanations:true, charts:true, duration:true, celebrate:true, reward:'confetti', rewardText:'',
   wheelPrizes:null, wheelSecond:'', wheelPin:'', wheelChance:defaultWheelChance, review:true, reviewLayout:'list'
 }

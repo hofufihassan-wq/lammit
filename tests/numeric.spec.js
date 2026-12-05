@@ -1,9 +1,8 @@
 import {expect,test} from '@playwright/test'
 
-test('numeric idle advance keeps the same focused input and confirms the last answer',async({page})=>{
+test('numeric idle advance keeps the same focused input and submits the last answer directly',async({page})=>{
   await page.goto('/')
   await page.getByRole('navigation',{name:'التنقل الرئيسي'}).getByRole('button',{name:'الإعدادات'}).click()
-  await page.getByLabel('الانتقال التلقائي بعد كتابة العدد').selectOption('true')
   await page.getByLabel('لوحة الأرقام',{exact:true}).selectOption('device')
   await page.getByLabel('مهلة التوقف بعد الكتابة').selectOption('500')
   await page.getByRole('navigation',{name:'التنقل الرئيسي'}).getByRole('button',{name:'الرئيسية'}).click()
@@ -15,7 +14,7 @@ test('numeric idle advance keeps the same focused input and confirms the last an
   await page.getByRole('button',{name:'ابدأ الاختبار'}).click()
   const input=page.getByRole('textbox',{name:'إجابتك'})
   await expect(input).toBeFocused()
-  await expect(input).toHaveAttribute('inputmode','numeric')
+  await expect(input).toHaveAttribute('inputmode','text')
   await input.evaluate(el=>el.dataset.original='yes')
   await page.clock.install()
   await input.fill('١')
@@ -29,6 +28,7 @@ test('numeric idle advance keeps the same focused input and confirms the last an
   await expect(input).toBeFocused()
   await input.fill('0')
   await input.press('Enter')
-  await expect(page.getByRole('button',{name:'تسليم الاختبار',exact:true})).toBeVisible()
-  await expect(page.getByText('١٢',{exact:true})).toBeVisible()
+  await expect(page.getByRole('heading',{name:'نتيجة الاختبار'})).toBeVisible()
+  await expect(page.getByRole('button',{name:'تسليم الاختبار',exact:true})).toHaveCount(0)
+  await expect(page.locator('.review-answers').getByText('١٢',{exact:true})).toBeVisible()
 })

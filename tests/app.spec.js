@@ -25,8 +25,8 @@ async function setup(page, name, libraries) {
   for(const library of libraries) await page.getByRole('checkbox',{name:library,exact:true}).check()
 }
 async function submit(page) {
-  await page.getByRole('button',{name:'إنهاء الاختبار',exact:true}).click()
-  await page.getByRole('button',{name:'تسليم الاختبار',exact:true}).click()
+  await page.getByRole('button',{name:'خروج',exact:true}).click()
+  await modal(page).getByRole('button',{name:'عرض النتيجة الحالية'}).click()
   await expect(page.getByRole('heading',{name:'نتيجة الاختبار'})).toBeVisible()
 }
 
@@ -71,6 +71,7 @@ test('authoring, multi-library run, resume, grading, history, retake and backup'
   await bulk(page,[{type:'text',question:'سؤال متروك',answer:'نعم'}])
 
   await setup(page,'أحمد',['المكتبة الأولى','المكتبة الثانية'])
+  await page.getByText('خيارات متقدمة',{exact:true}).click()
   await page.getByLabel('خلط الخيارات').check()
   await page.getByRole('button',{name:'ابدأ الاختبار',exact:true}).click()
   await expect(page.getByRole('img',{name:'صورة السؤال'})).toBeVisible()
@@ -112,7 +113,7 @@ test('authoring, multi-library run, resume, grading, history, retake and backup'
   await modal(page).getByRole('button',{name:'حفظ السؤال',exact:true}).click()
   await nav(page,'سجل الاختبارات').click()
   await page.getByRole('button',{name:/أحمد · المكتبة/}).click()
-  await expect(page.getByRole('heading',{name:/ناتج اثنين في ثلاثة/})).toBeVisible()
+  await expect(page.locator('.review-cards').getByRole('heading',{name:/ناتج اثنين في ثلاثة/})).toBeVisible()
   await expect(page.getByRole('heading',{name:/تم تعديل السؤال/})).toHaveCount(0)
 
   await nav(page,'الإعدادات').click()
@@ -135,7 +136,7 @@ test('authoring, multi-library run, resume, grading, history, retake and backup'
   await nav(page,'سجل الاختبارات').click()
   await page.getByRole('button',{name:/أحمد · المكتبة/}).click()
   await expect(page.locator('.score-ring')).toHaveText('50٪')
-  await expect(page.getByRole('img',{name:'صورة السؤال'})).toBeVisible()
+  await expect(page.locator('.review-cards').getByRole('img',{name:'صورة السؤال'})).toBeVisible()
   expect(errors).toEqual([])
 })
 
@@ -144,8 +145,10 @@ test('deadline auto-submits once, manual grading updates the score',async({page}
   await library(page,'اختبار المدة')
   await bulk(page,[{type:'text',question:'إجابة مقالية',manual:true},{type:'text',question:'سؤال آخر',answer:'أ'}])
   await setup(page,'سارة',['اختبار المدة'])
+  await page.getByText('خيارات متقدمة',{exact:true}).click()
   await page.getByLabel('خلط الأسئلة').check()
-  await page.getByRole('slider',{name:'الوقت لكل سؤال بالثواني'}).fill('4')
+  await page.getByLabel('مدة الاختبار').selectOption('custom')
+  await page.getByLabel('ثواني إضافية').fill('4')
   await page.getByRole('button',{name:'ابدأ الاختبار',exact:true}).click()
   await expect(page.locator('.question-card h2')).toBeVisible()
   if (!(await page.getByRole('heading',{name:'إجابة مقالية'}).isVisible())) await page.getByRole('button',{name:'التالي',exact:true}).click()

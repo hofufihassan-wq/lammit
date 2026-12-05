@@ -80,13 +80,19 @@ export function previewQuestions(rows, existing) {
   })
 }
 export const safeImage = value => typeof value === 'string' && /^data:image\/(png|jpeg|webp|gif|avif);base64,[A-Za-z0-9+/=]+$/.test(value) ? value : ''
-export function importLibrary(raw) {
+export function importLibrary(raw,{preserveIds=false}={}) {
   if (typeof raw?.name !== 'string' || !raw.name.trim() || !Array.isArray(raw.questions)) throw new Error('تنسيق المكتبة غير صالح.')
   const sections=raw.sections===undefined ? undefined : validateSections(raw.sections)
   const sectionKeys=new Set(sections?.map(section=>section.id))
+  const used=new Set()
   function parseQuestion(row,keys,allowMissing=false) {
     const item=previewQuestions([row],[])[0]
     if (item.state!=='valid') throw new Error('تحتوي المكتبة على سؤال غير صالح.')
+    if (preserveIds && typeof row.id==='string' && row.id &&
+        !['__proto__','constructor','prototype'].includes(row.id) && !used.has(row.id)) {
+      item.q.id=row.id
+      used.add(row.id)
+    }
     const folder=validFolder(row.folder)
     if (folder) item.q.folder=folder
     if (typeof row.sectionId==='string') {
@@ -105,6 +111,7 @@ export function importLibrary(raw) {
   }
   const combined=validateSections([...(sections || []),...trash.flatMap(entry=>entry.sections)])
   const allKeys=new Set(combined.map(section=>section.id))
+  const questions=raw.questions.map(row=>parseQuestion(row,sections ? sectionKeys : null))
   const sectionTrash=trash.map(entry=>{
     const own=new Set(entry.sections.map(section=>section.id))
     return {id:id(),name:entry.name.slice(0,100),sections:combined.filter(section=>own.has(section.id)),
@@ -112,6 +119,6 @@ export function importLibrary(raw) {
   })
   return {id:id(),name:raw.name.trim(),description:String(raw.description ?? ''), color:/^#[0-9a-f]{6}$/i.test(raw.color) ? raw.color : '#8b7cf6',
     icon:String(raw.icon ?? 'book'),image:safeImage(raw.image),updated:Date.now(),sections,sectionTrash,
-    questions:raw.questions.map(row=>parseQuestion(row,sections ? sectionKeys : null)),
+    questions,
     questionTrash:(raw.questionTrash || []).map(row=>parseQuestion(row,sections ? allKeys : null,true))}
 }

@@ -149,3 +149,23 @@ test('an interrupted media activation cannot authorize a later attempt',async()=
   finish[2]()
   await play
 })
+
+test('selects the playback audio session and handles callback-only decoding',async(t)=>{
+  const audioSession={type:'auto'}
+  Object.defineProperty(navigator,'audioSession',{value:audioSession,configurable:true})
+  t.after(()=>delete navigator.audioSession)
+  const {player,context,resume,started}=setup()
+  context.decodeAudioData=(bytes,resolve)=>{queueMicrotask(()=>resolve(bytes))}
+  const unlocking=player.unlock()
+  assert.equal(audioSession.type,'playback')
+  resume()
+  assert.equal(await unlocking,true)
+  const run=player.play('result',[effect('effect'),voice('voice')])
+  await turn()
+  assert.equal(started[0].buffer,'effect')
+  started[0].onended()
+  await turn()
+  assert.equal(started[1].buffer,'voice')
+  started[1].onended()
+  await run
+})

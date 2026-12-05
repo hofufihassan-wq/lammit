@@ -8,10 +8,15 @@ for (const device of ['iPhone 13','iPad (gen 7)']) {
       await page.addInitScript(()=>{
         let gesture=''
         document.addEventListener('pointerdown',()=>{gesture='pointerdown'},true)
+        document.addEventListener('touchend',()=>{gesture='touchend'},true)
         document.addEventListener('click',()=>{gesture='click'},true)
+        Object.defineProperty(navigator,'audioSession',{value:{type:'auto'}})
         const resume=AudioContext.prototype.resume
         const state=Object.getOwnPropertyDescriptor(BaseAudioContext.prototype,'state').get
-        const activated=new WeakSet()
+        let activated=new WeakSet()
+        document.addEventListener('visibilitychange',()=>{
+          if (document.hidden) activated=new WeakSet()
+        })
         Object.defineProperty(AudioContext.prototype,'state',{
           get(){return activated.has(this) ? state.call(this) : 'suspended'}
         })
@@ -24,7 +29,7 @@ for (const device of ['iPhone 13','iPad (gen 7)']) {
         window.audioGestures=[]
         AudioContext.prototype.resume=function() {
           window.audioGestures.push(gesture)
-          if (gesture==='pointerdown') return new Promise(()=>{})
+          if (gesture!=='click' && gesture!=='touchend') return new Promise(()=>{})
           activated.add(this)
           return resume.call(this)
         }
@@ -36,6 +41,16 @@ for (const device of ['iPhone 13','iPad (gen 7)']) {
       await page.getByRole('button',{name:'جرّب صوت الرجل'}).tap()
       await expect.poll(()=>page.evaluate(()=>window.audioGestures)).toEqual(['click'])
       await expect.poll(()=>page.evaluate(()=>window.audioStarts)).toBe(1)
+      await page.evaluate(()=>{
+        Object.defineProperty(document,'hidden',{configurable:true,value:true})
+        document.dispatchEvent(new Event('visibilitychange'))
+        Reflect.deleteProperty(document,'hidden')
+        document.dispatchEvent(new Event('visibilitychange'))
+      })
+      await page.getByRole('button',{name:'جرّب انتقال',exact:true}).tap()
+      await expect.poll(()=>page.evaluate(()=>window.audioGestures)).toEqual(['click','touchend'])
+      await expect.poll(()=>page.evaluate(()=>window.audioStarts)).toBe(2)
+      expect(await page.evaluate(()=>navigator.audioSession.type)).toBe('playback')
       await page.evaluate(()=>window.scrollTo(0,document.body.scrollHeight))
       await expect.poll(()=>page.evaluate(()=>scrollY)).toBeGreaterThan(0)
       await nav.getByRole('button',{name:'مكتباتي'}).evaluate(button=>button.click())

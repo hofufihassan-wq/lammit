@@ -3,8 +3,11 @@ import {expect,test} from '@playwright/test'
 test('speed mode uses a total deadline and reports accuracy',async({page})=>{
   await page.goto('/')
   await page.getByRole('button',{name:'بدء اختبار جديد'}).click()
+  await page.getByText('خيارات متقدمة',{exact:true}).click()
   await page.getByLabel('وضع الاختبار').selectOption('speed')
-  await page.getByLabel('مدة التحدي بالثواني').fill('10')
+  await page.getByLabel('مدة الاختبار').selectOption('custom')
+  await page.getByLabel('دقائق الاختبار').fill('0')
+  await page.getByLabel('ثواني إضافية').fill('10')
   await page.getByLabel('اسم المتسابق',{exact:true}).fill('سلمان')
   await page.getByRole('checkbox',{name:'الرياضيات',exact:true}).check()
   await page.clock.install()

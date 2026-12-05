@@ -13,7 +13,7 @@ const props = defineProps({
   participants:{type:Array,required:true},
   active:Object
 })
-const emit = defineEmits(['start','libraries','resume','open-library','result','history','create-library','practice','custom','people'])
+const emit = defineEmits(['start','libraries','resume','open-library','result','history','create-library','practice','custom','people','levels'])
 const person=ref('')
 const visibleResults=computed(()=>props.results.filter(run=>!person.value || run.participantId===person.value))
 const weaknesses=computed(()=>sectionPerformance(visibleResults.value,props.libraries).filter(group=>group.percent<100).slice(0,3))
@@ -64,6 +64,7 @@ const percent = number => arabicNumber.format(number)+'٪'
         <button @click="emit('practice')">التدريب السريع</button>
         <button @click="emit('custom')">إنشاء تدريب مخصص</button>
         <button @click="emit('people')">إدارة المتسابقين</button>
+        <button @click="emit('levels')">مستويات الاختبارات</button>
       </div>
       <label v-if="participants.length">إحصائيات المتسابق
         <select v-model="person"><option value="">الجميع</option><option v-for="item in participants" :key="item.id" :value="item.id">{{item.name}}</option></select>

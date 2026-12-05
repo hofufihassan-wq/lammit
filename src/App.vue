@@ -2,7 +2,7 @@
 import { computed, nextTick, onMounted, onUnmounted, reactive, ref, watch } from 'vue'
 import {
   ArrowDown, ArrowLeft, ArrowRight, ArrowUp, BookOpen, BookOpenText, Brain, Coffee,
-  Copy, Download, FileQuestion, GripVertical, History, House, Moon, Pencil, Play, Plus, Search,
+  Copy, Download, FileQuestion, GripVertical, History, House, Layers, Moon, Pencil, Play, Plus, Search,
   Settings, Sun, Trash2, Upload, X
 } from '@lucide/vue'
 import ParticipantsView from './ParticipantsView.vue'
@@ -15,7 +15,6 @@ import QuestionEditor from './QuestionEditor.vue'
 import BulkImport from './BulkImport.vue'
 import Quiz from './Quiz.vue'
 import Result from './Result.vue'
-import ConfirmRun from './ConfirmRun.vue'
 import MathFolders from './MathFolders.vue'
 import GeneralQuestionTable from './GeneralQuestionTable.vue'
 import { arabicNumber, generalLibraryId, inMathFolder, mathLibraryId, mathOperations, questionFolder } from './library-folders'
@@ -23,22 +22,24 @@ import LibraryIcon from './LibraryIcon.vue'
 import LibraryIconPicker from './LibraryIconPicker.vue'
 import SettingsView from './SettingsView.vue'
 import ParticipantPicker from './ParticipantPicker.vue'
-import QuizLibraryPicker from './QuizLibraryPicker.vue'
+import LevelsView from './LevelsView.vue'
+import QuizQuestionPicker from './QuizQuestionPicker.vue'
 import QuizTiming from './QuizTiming.vue'
-import { filterQuestionsByType, quizLibraryQuestions, selectedQuizQuestions } from './quiz-selection'
+import { filterQuizQuestions, questionLevel, selectedQuizQuestions } from './quiz-selection'
 import { resumeQuestionClock, pauseQuestionClock, advanceQuestionClock, expireQuestion } from './question-clock'
-import { answered, copy, correctAnswer, createRun, date, duration, grade, id, labels, preferences, summary } from './model'
+import { answered, copy, correctAnswer, createRun, date, duration, grade, id, labels, preferences, quizLevels, summary } from './model'
 import { csv, importLibrary, safeImage } from './imports'
 import { download, imageFile, load, save } from './storage'
 import { isHexColor, nextTheme, palette, themeLabels } from './appearance'
 import { effectAvailability, femaleAvailable, makeAudioFeedback, narrationAvailable } from './audio-feedback'
 import { audioDefaults, audioSettings, feedbackTier } from './audio-policy'
 import { normalize as normalizeArabic, validTimestamp } from './model'
-import { numericAdvanceFor, numericPreferences } from './numeric'
+import { numericPreferences } from './numeric'
+import { cleanLevel, cleanLevelInfo, maxSpeedSeconds, passedLevels, quizCount, quizTime, requiredLevel, timeFields, validTestSeconds } from './levels'
 import { cleanWheelChance, drawWheelPrize, resultWheel, wheelOptions } from './reward-wheel'
 import { freshLibraries, mergeParticipants, migrateParticipants, snapshot, starterVersion, uniqueIds } from './workspace-data'
 
-const state = reactive({ starterVersion, trainingTemplates:[], libraryTrash:[], libraries:[], results:[], participants:[], settings:{...preferences}, active:null })
+const state = reactive({ starterVersion, trainingTemplates:[], levels:[], libraryTrash:[], libraries:[], results:[], participants:[], settings:{...preferences}, active:null })
 const page = ref('home'), libId = ref(''), resultId = ref('')
 const modal = ref(''), dialog = ref(null), modalError = ref(''), ready = ref(false), notice = ref(''), storageError = ref('')
 const updateReady=ref(false)
@@ -60,6 +61,10 @@ const now = ref(Date.now())
 const library = computed(() => state.libraries.find(l=>l.id===libId.value))
 const result = computed(() => state.results.find(r=>r.id===resultId.value))
 const setup = ref(null), setupError=ref(''), participantError=ref(''), freshResult=ref('')
+const activeLevels=computed(()=>state.levels.filter(level=>level.status==='active'))
+const setupPasses=computed(()=>passedLevels(state.results,setup.value?.participantId))
+const setupRequirement=computed(()=>state.settings.sequentialLevels && setup.value?.levelInfo &&
+  requiredLevel(state.levels,setup.value.levelInfo.id,setupPasses.value))
 const savingReward = ref('')
 const system = matchMedia('(prefers-color-scheme: dark)')
 const darkSystem = ref(system.matches)
@@ -72,7 +77,7 @@ const nav = [
 ]
 const themeIcons = {coffee:Coffee, light:Sun, dark:Moon}
 const brandIcon=import.meta.env.BASE_URL+'icon.svg'
-const testing = computed(() => ['quiz','confirm'].includes(page.value))
+const testing = computed(() => page.value==='quiz')
 const currentPalette = computed(() => palette(theme.value,state.settings))
 const accents = ['#8b7cf6','#43b7a4','#d68b55','#599eee','#d975a4']
 const filteredLibraries = computed(() => state.libraries.filter(l=>contains(l.name+' '+l.description,libSearch.value))
@@ -84,7 +89,7 @@ const questionScope = computed(() => (library.value?.questions || []).map((q,i)=
   .filter(({q})=>!isMath.value || inMathFolder(q,mathOperation.value,mathNumber.value)))
 const filteredQuestions = computed(() => questionScope.value
   .filter(({q})=>contains(q.text,questionSearch.value) && (!questionType.value || q.type===questionType.value) &&
-    (!questionDifficulty.value || q.difficulty===questionDifficulty.value) &&
+    (!questionDifficulty.value || questionLevel(q,library.value?.id)===questionDifficulty.value) &&
     contains((q.category || '')+' '+(q.tags || ''),questionTag.value)))
 
 const history = computed(() => state.results.filter(r=>contains(r.name,historySearch.value) && contains(r.title,historyLibrary.value) &&
@@ -95,8 +100,9 @@ const trend = computed(() => [...history.value].sort((a,b)=>a.ended-b.ended).sli
 const available = computed(() => {
   const form=setup.value
   if (!form) return []
-  if (form.retry) return filterQuestionsByType(form.retry.questions,form.questionType)
-  if (form.subset) return filterQuestionsByType(form.subset.questions,form.questionType,form.ids[0])
+  const libraryId=form.ids.length===1 ? form.ids[0] : undefined
+  if (form.retry) return filterQuizQuestions(form.retry.questions,form,libraryId)
+  if (form.subset) return filterQuizQuestions(form.subset.questions,form,libraryId)
   return selectedQuizQuestions(state.libraries,form,true)
 })
 watch(available,questions=>{
@@ -106,14 +112,15 @@ watch(available,questions=>{
   if (form.custom>questions.length) form.custom=Math.max(1,questions.length)
 })
 const requestedCount=computed(()=>{
-  const form=setup.value
-  if (!form || form.size==='all') return available.value.length
-  return Number(form.size==='custom'?form.custom:form.size)
+  return setup.value ? quizCount(setup.value,available.value.length) : 0
 })
 watch(()=>setup.value?.name,value=>{if (value?.trim()) participantError.value=''})
-watch([available,requestedCount],()=>{setupError.value=''})
+const totalTime=computed(()=>setup.value ? quizTime(setup.value) : 0)
+watch([available,requestedCount,totalTime,setupRequirement],()=>{setupError.value=''})
+watch(()=>setup.value?.mode,mode=>{
+  if (mode==='speed' && totalTime.value===0) Object.assign(setup.value,timeFields(60))
+})
 const participants = computed(() => state.participants.filter(person=>!person.archived).sort((a,b)=>a.name.localeCompare(b.name,'ar')))
-const activeAnswered = computed(() => state.active?.questions.filter(q=>answered(state.active.answers[q.id],q)).length || 0)
 let interval, toastTimer
 let writing = Promise.resolve()
 let saveScheduled = false
@@ -329,12 +336,48 @@ function moveQuestions() {
 function configure(ids=[],retry=null,wrong=false,subset=null) {
   setupError.value=participantError.value=''
   const questions=retry?.questions.filter((_,i)=>!wrong || retry.rows[i].state==='wrong')
-  setup.value={mode:wrong ? 'errors' : retry?.mode || 'normal', totalSeconds:retry?.minutes ? Math.round(retry.minutes*60) : 60, immediate:false, participantId:retry?.participantId || '', name:retry?.name || '',image:retry?.avatar || '',ids:retry?.libraries || ids, size:'all', custom:1,
-    seconds:retry?.seconds || 0, questionType:'', mathSelection:{}, exact:{},
+  const previousTime=retry?.minutes ? Math.round(retry.minutes*60) : 0
+  setup.value={mode:wrong ? 'errors' : retry?.mode || 'normal', ...timeFields(previousTime), immediate:false, participantId:retry?.participantId || '', name:retry?.name || '',image:retry?.avatar || '',ids:retry?.libraries || ids, size:'all', custom:1,
+    level:retry?.level || '', levelInfo:!wrong ? cleanLevelInfo(retry?.levelInfo) : null, questionType:'', mathSelection:{}, exact:{},
     options:{...state.settings,shuffle:retry?.options?.shuffle ?? state.settings.shuffle,
       shuffleOptions:retry?.options?.shuffleOptions ?? state.settings.shuffleOptions},
     retry:retry?{title:retry.title,questions,sourceId:retry.id}:null,subset}
   page.value='setup'
+}
+function applyLevel(key) {
+  const form=setup.value
+  const item=activeLevels.value.find(level=>level.id===key)
+  form.levelInfo=cleanLevelInfo(item)
+  if (!item) return
+  Object.assign(form,{
+    ...timeFields(item.time), level:'', mode:'normal',
+    ids:[...item.ids],exact:copy(item.exact),mathSelection:copy(item.mathSelection),
+    questionType:item.questionType,size:item.count==='all' ? 'all' : 'custom',custom:item.count==='all' ? 1 : item.count,
+    options:{...form.options,shuffle:item.shuffle,shuffleOptions:item.shuffleOptions}
+  })
+}
+function startLevel(level) {
+  configure()
+  applyLevel(level.id)
+}
+function saveLevel(level) {
+  const index=state.levels.findIndex(item=>item.id===level.id)
+  if (index<0) state.levels.push(level)
+  else state.levels[index]=level
+}
+function moveLevel(key,direction) {
+  const from=activeLevels.value.findIndex(level=>level.id===key)
+  const other=activeLevels.value[from+direction]
+  if (from<0 || !other) return
+  const original=state.levels.findIndex(level=>level.id===key)
+  const target=state.levels.indexOf(other)
+  const reordered=[...state.levels]
+  ;[reordered[original],reordered[target]]=[reordered[target],reordered[original]]
+  state.levels=reordered
+}
+function setLevelStatus(key,status) {
+  const level=state.levels.find(item=>item.id===key)
+  if (level) level.status=status
 }
 function chooseParticipant(item) {
   setup.value.participantId=item.id
@@ -344,19 +387,19 @@ function chooseParticipant(item) {
 function begin() {
   const form=setup.value
   const limit=requestedCount.value
-  const seconds=form.mode==='speed' ? 0 : Number(form.seconds)
-  const total=form.mode==='speed' ? Number(form.totalSeconds) : 0
+  const total=totalTime.value
   if (!form.name?.trim()) {
     participantError.value='اختر متسابقًا محفوظًا أو أضف اسم متسابق جديد.'
     nextTick(()=>document.getElementById('setup-participant')?.focus())
     return
   }
-  if (!Number.isInteger(limit) || limit<1 || limit>available.value.length || !Number.isInteger(seconds) || seconds<0 || seconds>90) {
-    setupError.value='راجع عدد الأسئلة والمهلة قبل البدء.'
+  if (setupRequirement.value) return
+  if (!Number.isInteger(limit) || limit<1 || limit>available.value.length) {
+    setupError.value='راجع عدد الأسئلة قبل البدء.'
     return
   }
-  if (form.mode==='speed' && (!Number.isInteger(total) || total<10 || total>3600)) {
-    setupError.value='حدد مدة التحدي بين ١٠ و٣٦٠٠ ثانية.'
+  if (!validTestSeconds(total) || (form.mode==='speed' && (total<10 || total>maxSpeedSeconds))) {
+    setupError.value=form.mode==='speed' ? 'حدّد لتحدي السرعة وقتًا من ١٠ ثوانٍ إلى ساعة.' : 'راجع دقائق وثواني المدة الإجمالية، أو اختر «بدون وقت».'
     return
   }
   if (state.active && !confirm('استبدال الاختبار الجاري؟')) return
@@ -367,10 +410,15 @@ function begin() {
   const participantId=saved?.id || id()
   if (!saved) state.participants.push({id:participantId,name,avatar,archived:false})
   const practice=['practice','errors'].includes(form.mode)
-  const options={...form.options,numericAdvance:numericAdvanceFor(form.options,form.mode)}
+  const options={...form.options}
   if (practice) Object.assign(options,{map:false,mark:false})
-  state.active=createRun({name,avatar,libraries:[...form.ids],title,questions:available.value.map(q=>({...q,libraryId:q.libraryId || (form.ids.length===1 ? form.ids[0] : undefined)})),options,limit,seconds,minutes:total/60})
-  Object.assign(state.active,{participantId,mode:form.mode,immediate:practice && form.immediate,retryOf:form.retry?.sourceId || ''})
+  const libraryId=form.ids.length===1 ? form.ids[0] : undefined
+  const questions=available.value.map(q=>({
+    ...q,libraryId:q.libraryId || libraryId,difficulty:questionLevel(q,libraryId) || form.level || undefined
+  }))
+  state.active=createRun({name,avatar,libraries:[...form.ids],title,questions,options,limit,minutes:total/60})
+  Object.assign(state.active,{participantId,mode:form.mode,level:form.level,levelInfo:form.levelInfo,streamlined:true,
+    immediate:practice && form.immediate,retryOf:form.retry?.sourceId || ''})
   now.value=Date.now(); go('quiz')
 }
 function answer(value) {
@@ -398,10 +446,13 @@ function submit() {
   if (!previous) { captureReward(graded); state.results.unshift(graded) }
   state.active=null; close(); if (!previous) finishSound(graded,true); showResult(run.id,!previous)
 }
-function requestSubmit() {
-  if (!state.active || modal.value || page.value!=='quiz' || handleDeadline()) return
-  if (state.active.options.confirm) { pauseQuestionClock(state.active); go('confirm') }
-  else submit()
+function requestSubmit(automatic=false) {
+  if (!state.active || (modal.value && modal.value!=='exit') || page.value!=='quiz' || handleDeadline()) return
+  const run=state.active
+  if (!automatic && run.questions.some(q=>!answered(run.answers[q.id],q))) {
+    if (!confirm('بقيت أسئلة بلا إجابة. هل تريد إنهاء الاختبار الآن؟') || handleDeadline()) return
+  }
+  submit()
 }
 function captureReward(graded) {
   graded.reward=state.settings.reward
@@ -469,7 +520,7 @@ async function selectBackup(event) {
     }
     const restoreLibraryData=l=>{
       const source=l.id===mathLibraryId ? {...l,questions:l.questions.map(q=>({...q,folder:questionFolder(q)}))} : l
-      return {...importLibrary(source),id:l.id,updated:validTimestamp(l.updated)?l.updated:Date.now()}
+      return {...importLibrary(source,{preserveIds:true}),id:l.id,updated:validTimestamp(l.updated)?l.updated:Date.now()}
     }
     const libraries=raw.libraries.map(restoreLibraryData)
     const libraryTrash=deleted.map(restoreLibraryData)
@@ -499,7 +550,7 @@ async function selectBackup(event) {
       const gradeHistory=Array.isArray(run.gradeHistory) ? run.gradeHistory.filter(change=>
         validTimestamp(change?.at) &&
         ['pending','correct','wrong','blank'].includes(change.previous) && ['correct','wrong'].includes(change.next)) : []
-      return {...run,questions,answers,reward,rewardText,wheel,wheelWinner,gradeHistory,avatar:safeImage(run.avatar),options:normalizeRunOptions(run),
+      return {...run,questions,answers,reward,rewardText,wheel,wheelWinner,gradeHistory,levelInfo:cleanLevelInfo(run.levelInfo),avatar:safeImage(run.avatar),options:normalizeRunOptions(run),
         seconds,questionTime,expired,questionDeadline:seconds && Number.isFinite(run.questionDeadline)?Math.max(0,run.questionDeadline):0}
     }
     const results=raw.results.map(r=>validateRun(r,true))
@@ -510,7 +561,9 @@ async function selectBackup(event) {
     const templates=raw.trainingTemplates ?? []
     if (!uniqueIds(templates)) throw new Error('تحتوي النسخة على قوالب بمعرّفات غير صالحة.')
     const trainingTemplates=templates.map(item=>({id:item.id,...trainingTemplate(item)}))
-    backup.value={libraries,libraryTrash,trainingTemplates,...migrateParticipants({participants:profiles,results,active}),settings:cleanSettings(raw.settings)}
+    const levels=raw.levels ?? []
+    if (!uniqueIds(levels) || levels.some(level=>!cleanLevel(level))) throw new Error('تحتوي النسخة على مستويات غير صالحة.')
+    backup.value={libraries,libraryTrash,trainingTemplates,levels:levels.map(cleanLevel),...migrateParticipants({participants:profiles,results,active}),settings:cleanSettings(raw.settings)}
 
     restoreMode.value='merge'; showModal('backup')
   } catch (err) { toast(err.message) }
@@ -535,7 +588,7 @@ function cleanSettings(input) {
   return settings
 }
 function normalizeRunOptions(run) {
-  return {...cleanSettings(run.options),...numericPreferences(run.options || {},run.mode)}
+  return cleanSettings(run.options)
 }
 function restore() {
   const data=backup.value
@@ -543,7 +596,7 @@ function restore() {
     if (!confirm('استبدال جميع البيانات الحالية بالنسخة الاحتياطية؟')) return
     Object.assign(state,data)
   } else {
-    for (const key of ['libraries','results','trainingTemplates']) {
+    for (const key of ['libraries','results','trainingTemplates','levels']) {
       const existing=new Set((key==='libraries' ? [...state.libraries,...state.libraryTrash] : state[key]).map(item=>item.id))
       state[key].push(...data[key].filter(item=>{if(existing.has(item.id)) return false;existing.add(item.id);return true}))
     }
@@ -620,6 +673,7 @@ onMounted(async()=>{
     state.libraries=stored.libraries
     state.libraryTrash=stored.libraryTrash || []
     state.trainingTemplates=stored.trainingTemplates || []
+    state.levels=(stored.levels || []).map(cleanLevel).filter(Boolean)
     state.results=stored.results
     state.participants=stored.participants || []
     state.active=stored.active ? {...stored.active,options:normalizeRunOptions(stored.active)} : null
@@ -634,7 +688,8 @@ onUnmounted(()=>{clearInterval(interval);clearTimeout(toastTimer);system.removeE
 </script>
 
 <template>
-  <div class="app" :class="{'no-motion':!state.settings.motion}" @keydown.capture="audioInteraction" @click.capture="audioInteraction">
+  <div class="app" :class="{'no-motion':!state.settings.motion}"
+    @keydown.capture="audioInteraction" @touchend.capture.passive="audioInteraction" @click.capture="audioInteraction" @change="audioInteraction">
     <header class="topbar">
       <div class="shell header-inner" :class="{'in-quiz':testing}">
         <button class="brand" aria-label="المسابقات، الرئيسية" @click="testing?showModal('exit'):go('home')"><img class="brand-icon" :src="brandIcon" alt=""><span>المسابقات</span></button>
@@ -655,7 +710,7 @@ onUnmounted(()=>{clearInterval(interval);clearTimeout(toastTimer);system.removeE
       <HomeDashboard v-else-if="page==='home'" :libraries="state.libraries" :results="state.results"
         :participants="state.participants" :active="state.active" @start="configure()" @libraries="go('libraries')"
         @resume="go('quiz')" @open-library="openLibrary" @result="showResult($event)"
-        @history="go('history')" @practice="configure();setup.mode='practice'" @custom="go('training')" @people="go('participants')" @create-library="editLibrary()"/>
+        @history="go('history')" @levels="go('levels')" @practice="configure();setup.mode='practice'" @custom="go('training')" @people="go('participants')" @create-library="editLibrary()"/>
 
       <ParticipantsView v-else-if="page==='participants'" :participants="state.participants" :libraries="state.libraries"
         :results="state.results" :active="state.active" @save="saveParticipant" @remove="removeParticipant"
@@ -694,7 +749,12 @@ onUnmounted(()=>{clearInterval(interval);clearTimeout(toastTimer);system.removeE
           <p class="muted">{{isMath && mathOperation ? arabicNumber.format(questionScope.length)+' سؤالًا' : library.description || library.questions.length+' سؤال'}}</p></div><div class="row wrap"><button v-if="isMath && mathNumber" :disabled="!questionScope.length" @click="startTableTest"><Play :size="17"/> اختبر هذا الجدول</button><button @click="showModal('bulk')"><Upload :size="17"/> إضافة جماعية</button><button class="primary" @click="editQuestion()"><Plus :size="17"/> إضافة سؤال</button></div></div>
         <div class="toolbar row wrap"><button @click="go('sections')">إدارة الأقسام</button><label class="search grow"><Search :size="18"/><input v-model="questionSearch" aria-label="بحث في الأسئلة" placeholder="بحث في الأسئلة"></label><label class="inline">نوع السؤال<select v-model="questionType"><option value="">الكل</option><option v-for="(label,key) in labels" :key="key" :value="key">{{label}}</option></select></label></div>
         <div class="row wrap toolbar">
-          <label>الصعوبة<select v-model="questionDifficulty"><option value="">الكل</option><option value="easy">سهل</option><option value="medium">متوسط</option><option value="hard">صعب</option></select></label>
+          <label>مستوى السؤال
+            <select v-model="questionDifficulty">
+              <option value="">كل المستويات</option>
+              <option v-for="(label,value) in quizLevels" :key="value" :value="value">{{label}}</option>
+            </select>
+          </label>
           <label>تصنيف أو وسم<input v-model="questionTag"></label>
           <button v-if="!exploreMath && filteredQuestions.length" @click="selected=[...new Set([...selected,...filteredQuestions.map(item=>item.q.id)])]">تحديد النتائج المعروضة</button>
         </div>
@@ -730,78 +790,77 @@ onUnmounted(()=>{clearInterval(interval);clearTimeout(toastTimer);system.removeE
           @add="section=>editQuestion(null,section)" @edit="editQuestion"/>
       </section>
 
+      <LevelsView v-else-if="page==='levels'" :levels="state.levels" :libraries="state.libraries" :sequential="state.settings.sequentialLevels"
+        @save="saveLevel" @move="moveLevel" @status="setLevelStatus" @start="startLevel" @sequential="state.settings.sequentialLevels=$event"/>
+
       <template v-else-if="page==='setup' && setup">
-        <div class="page-title"><h1>إعداد الاختبار</h1><p class="muted">اختر الأسئلة والطريقة التي تريد الاختبار بها.</p></div>
+        <div class="page-title"><h1>إعداد الاختبار</h1></div>
         <div v-if="state.active" class="panel row between wrap"><strong>لديك اختبار غير مكتمل</strong><button @click="go('quiz')">استكمال الاختبار</button></div>
-        <form class="stack" novalidate @submit.prevent="begin">
+        <form class="stack quiz-setup" novalidate @submit.prevent="begin">
+          <section id="setup-participant" class="panel stack" tabindex="-1" aria-labelledby="setup-participant-title">
+            <h2 id="setup-participant-title">١. المتسابق</h2>
+            <ParticipantPicker :form="setup" :participants="participants" @choose="chooseParticipant"/>
+            <p v-if="participantError" class="error" role="alert">{{participantError}}</p>
+          </section>
+
           <section class="panel stack">
-            <label>وضع الاختبار
-              <select v-model="setup.mode">
-                <option value="normal">الاختبار العادي</option><option value="practice">التدريب السريع</option>
-                <option v-if="setup.retry && setup.mode==='errors'" value="errors">تدريب الأخطاء</option>
-                <option value="speed">تحدي السرعة</option>
+            <div class="row wrap between">
+              <h2>٢. المستوى</h2>
+              <button type="button" class="text-button" @click="go('levels')"><Layers :size="17"/> إدارة المستويات</button>
+            </div>
+            <label v-if="!setup.retry && !setup.subset">المستوى المحفوظ
+              <select :value="setup.levelInfo?.id || ''" @change="applyLevel($event.target.value)">
+                <option value="">اختبار مخصص</option>
+                <option v-for="level in activeLevels" :key="level.id" :value="level.id">{{level.name}}{{setupPasses.has(level.id)?' · مجتاز':''}}</option>
               </select>
             </label>
-            <label v-if="setup.mode==='speed'">مدة التحدي بالثواني<input v-model.number="setup.totalSeconds" type="number" min="10" max="3600"></label>
+            <p v-else>{{setup.levelInfo?.name || 'اختبار مخصص'}}</p>
+            <p v-if="setupRequirement" class="error" role="status">اجتياز «{{setupRequirement.name}}» مطلوب لهذا المتسابق قبل بدء هذا المستوى.</p>
+            <p v-else-if="setup.levelInfo" class="muted">الاجتياز من {{setup.levelInfo.pass}}٪. التعديلات هنا تخص هذه المحاولة.</p>
           </section>
-          <div class="setup-grid setup-columns">
-            <div class="stack">
-              <section id="setup-participant" class="panel stack" tabindex="-1" aria-labelledby="setup-participant-title">
-                <h2 id="setup-participant-title">المتسابق</h2>
-                <ParticipantPicker :form="setup" :participants="participants" @choose="chooseParticipant"/>
-                <p v-if="participantError" class="error" role="alert">{{participantError}}</p>
-              </section>
-              <section class="panel stack">
-                <h2>اختر المكتبات</h2>
-                <p v-if="setup.retry">{{setup.retry.title}} · إعادة الاختبار</p>
-                <p v-else-if="setup.subset">{{setup.subset.title}}</p>
-                <template v-else>
-                  <QuizLibraryPicker :libraries="state.libraries" :form="setup"/>
-                  <details v-for="item in state.libraries.filter(item=>setup.ids.includes(item.id))" :key="item.id">
-                    <summary>تحديد أسئلة · {{item.name}}</summary>
-                    <LibrarySections v-model="setup.exact[item.id]" :library="item" :questions="quizLibraryQuestions(item,{...setup,exact:{}}).map(q=>({...q,id:q.sourceId || q.id}))" pick/>
-                    <button v-if="setup.exact[item.id]" type="button" @click="delete setup.exact[item.id]">إلغاء التحديد المخصص</button>
-                  </details>
-                </template>
-              </section>
+
+          <section class="panel stack">
+            <h2>٣. المكتبات والمسائل</h2>
+            <QuizQuestionPicker :libraries="state.libraries" :form="setup" :available="available.length"/>
+          </section>
+
+          <QuizTiming :form="setup" :available="available.length" :time="totalTime" step-heading/>
+
+          <details class="panel setup-advanced">
+            <summary>خيارات متقدمة</summary>
+            <div class="setup-format">
+              <label>وضع الاختبار
+                <select v-model="setup.mode" :disabled="Boolean(setup.levelInfo)">
+                  <option value="normal">الاختبار العادي</option><option value="practice">التدريب السريع</option>
+                  <option v-if="setup.retry && setup.mode==='errors'" value="errors">تدريب الأخطاء</option>
+                  <option value="speed">تحدي السرعة</option>
+                </select>
+              </label>
+              <label v-if="!setup.levelInfo">صعوبة الأسئلة
+                <select v-model="setup.level">
+                  <option value="">كل المستويات</option>
+                  <option v-for="(label,value) in quizLevels" :key="value" :value="value">{{label}}</option>
+                </select>
+              </label>
             </div>
-            <div class="stack">
-              <section class="panel stack">
-                <h2>نوع الأسئلة</h2>
-                <div class="setup-types">
-                  <label v-for="(label,key) in {'':'كل الأنواع',choice:'اختيار من متعدد',boolean:'صح أو خطأ',text:'اكتب الإجابة بنفسك'}"
-                    :key="key" class="setup-type" :class="{selected:setup.questionType===key}">
-                    <input v-model="setup.questionType" name="question-format" type="radio" :value="key">{{label}}
-                  </label>
-                </div>
-                <strong role="status">{{available.length}} سؤال متاح</strong>
-              </section>
-              <QuizTiming :form="setup" :available="available.length" :hide-timer="setup.mode==='speed'"/>
-              <section class="panel stack"><h2>الترتيب</h2>
-                <label class="check"><input v-model="setup.options.shuffle" type="checkbox">خلط الأسئلة</label>
-                <label class="check"><input v-model="setup.options.shuffleOptions" type="checkbox">خلط الخيارات</label>
-                <label class="check">
-                  <input type="checkbox" :checked="numericAdvanceFor(setup.options,setup.mode)"
-                    @change="setup.options.numericAdvance=$event.target.checked">الانتقال التلقائي بعد كتابة العدد
-                </label>
-                <details v-if="['practice','errors'].includes(setup.mode)">
-                  <summary>خيارات متقدمة</summary>
-                  <label class="check"><input v-model="setup.immediate" type="checkbox">تصحيح فوري في التدريب</label>
-                </details>
-              </section>
+            <label class="check"><input v-model="setup.options.shuffle" type="checkbox">خلط الأسئلة</label>
+            <label class="check"><input v-model="setup.options.shuffleOptions" type="checkbox">خلط الخيارات</label>
+            <label v-if="['practice','errors'].includes(setup.mode)" class="check"><input v-model="setup.immediate" type="checkbox">تصحيح فوري في التدريب</label>
+          </details>
+
+          <div class="panel stack setup-summary">
+            <h2>٥. ملخص الاختبار</h2>
+            <div class="row wrap between">
+              <p v-if="setupError" class="error" role="alert">{{setupError}}</p>
+              <p v-else-if="requestedCount>0"><strong>{{requestedCount}} سؤال محدد</strong> · <span class="muted">{{totalTime>0?'الوقت الإجمالي':'بدون مؤقت'}} <bdi v-if="totalTime>0">{{duration(totalTime)}}</bdi></span></p>
+              <p v-else class="muted">{{available.length?'حدّد عدد الأسئلة التي تريدها.':'اختر مكتبة فيها أسئلة متاحة للبدء.'}}</p>
+              <button class="primary" :disabled="!available.length || Boolean(setupRequirement)" type="submit"><Play :size="17"/> ابدأ الاختبار</button>
             </div>
-          </div>
-          <div class="panel row wrap between setup-summary">
-            <p v-if="setupError" class="error" role="alert">{{setupError}}</p>
-            <p v-else-if="requestedCount>0"><strong>{{requestedCount}} سؤال</strong><span v-if="setup.seconds && setup.mode!=='speed'" class="muted"> · {{setup.seconds}} ثانية لكل سؤال</span></p>
-            <p v-else class="muted">{{available.length?'حدّد عدد الأسئلة التي تريدها.':'اختر مكتبة فيها أسئلة متاحة للبدء.'}}</p>
-            <button class="primary" :disabled="!available.length" type="submit"><Play :size="17"/> ابدأ الاختبار</button>
           </div>
         </form>
       </template>
 
       <Quiz v-else-if="page==='quiz' && state.active" :run="state.active" :now="now" :blocked="Boolean(modal)" @answer="answer" @keyboard="mode=>state.active.options.numericKeyboard=mode" @move="move" @mark="mark" @submit="requestSubmit" @exit="showModal('exit')"/>
-      <ConfirmRun v-else-if="page==='confirm' && state.active" :run="state.active" :answered-count="activeAnswered" :now="now" @back="go('quiz')" @submit="submit"/>
       <Result v-else-if="page==='result' && result" :result="result" :settings="state.settings" :fresh="freshResult===result.id"
         :saving-reward="savingReward===result.id" @spin="spinReward" @retry="configure([],result,$event)" @go="go" @grade="manualGrade" @layout="state.settings.reviewLayout=$event"/>
 
@@ -847,7 +906,7 @@ onUnmounted(()=>{clearInterval(interval);clearTimeout(toastTimer);system.removeE
       <QuestionEditor v-if="modal==='question'" ref="questionEditor" :key="editorKey" :initial="editor" @save="saveQuestion" @close="close"/>
       <BulkImport v-if="modal==='bulk'" :existing="library.questions" @import="addQuestions"/>
       <form v-if="modal==='move'" class="stack" @submit.prevent="moveQuestions"><label>المكتبة الوجهة<select v-model="moveTo" required><option value="" disabled>اختر مكتبة</option><option v-for="l in state.libraries.filter(l=>l.id!==libId)" :key="l.id" :value="l.id">{{l.name}}</option></select></label><button class="primary" type="submit">{{copyingQuestions?'تأكيد النسخ':'تأكيد النقل'}}</button></form>
-      <div v-if="modal==='exit' && state.active" class="stack"><p>{{state.active.options.autosave?'يمكنك استكمال الاختبار من الرئيسية.'+(state.active.seconds?' سيتوقف مؤقت السؤال عند الخروج.':state.active.deadline?' سيستمر المؤقت الإجمالي.':''):'الحفظ التلقائي متوقف. ستُفقد المحاولة إذا أغلقت الصفحة.'}}</p><div class="row wrap"><button class="primary" @click="close();go('home')">الخروج إلى الرئيسية</button><button @click="close">متابعة الاختبار</button></div></div>
+      <div v-if="modal==='exit' && state.active" class="stack"><p>{{state.active.options.autosave?'يمكنك استكمال الاختبار من الرئيسية.'+(state.active.seconds?' سيتوقف مؤقت السؤال عند الخروج.':state.active.deadline?' سيستمر المؤقت الإجمالي.':''):'الحفظ التلقائي متوقف. ستُفقد المحاولة إذا أغلقت الصفحة.'}}</p><div class="row wrap"><button class="primary" @click="close();go('home')">الخروج إلى الرئيسية</button><button @click="close">متابعة الاختبار</button><button @click="requestSubmit()">عرض النتيجة الحالية</button></div></div>
       <div v-if="modal==='backup'" class="stack"><p>{{backup.libraries.length}} مكتبة · {{backup.results.length}} نتيجة</p><label class="check"><input v-model="restoreMode" type="radio" value="merge">دمج البيانات مع الاحتفاظ بالإعدادات الحالية</label><label class="check"><input v-model="restoreMode" type="radio" value="replace">استبدال البيانات والإعدادات</label><button class="primary" @click="restore">تأكيد الاستيراد</button></div>
     </dialog>
   </div>

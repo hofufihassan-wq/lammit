@@ -1,25 +1,30 @@
 <script setup>
 import { useId } from 'vue'
 import { ListOrdered, Timer } from '@lucide/vue'
+import { duration } from './model'
+import { timeFields, timePresets } from './levels'
 
 const props = defineProps({
   form:{type:Object,required:true},
-  available:{type:Number,required:true}, hideTimer:Boolean
+  available:{type:Number,required:true}, time:{type:Number,required:true}, stepHeading:Boolean
 })
 const headingId = useId()
-const sliderId = useId()
 const radioName = useId()
 const counts = [
   {value:'all',label:'جميع الأسئلة'},
   ...[5,10,20,30,50].map(value=>({value,label:value+' سؤال'})),
   {value:'custom',label:'عدد مخصص'}
 ]
-const secondsMax = 90
 const countDisabled = value => typeof value==='number' ? value>props.available : value==='custom' && !props.available
+function setTime(value) {
+  if (value==='custom') props.form.timeCustom=true
+  else Object.assign(props.form,timeFields(Number(value)*60))
+}
 </script>
 
 <template>
   <section class="panel quiz-timing">
+    <h2 v-if="stepHeading">٤. العدد والوقت</h2>
     <div class="timing-group">
       <div class="timing-heading">
         <span class="icon-box"><ListOrdered :size="20" aria-hidden="true"/></span>
@@ -36,21 +41,25 @@ const countDisabled = value => typeof value==='number' ? value>props.available :
       </label>
     </div>
 
-    <div v-if="!hideTimer" class="timing-group">
+    <div class="timing-group">
       <div class="timing-heading">
         <span class="icon-box"><Timer :size="20" aria-hidden="true"/></span>
-        <div><h2>وقت كل سؤال</h2><p class="muted">اسحب لتحديد المهلة بالثواني.</p></div>
-        <output class="timing-value" :for="sliderId">
-          <template v-if="form.seconds"><bdi>{{form.seconds}}</bdi> ثانية</template>
-          <template v-else>بدون مؤقت</template>
-        </output>
+        <h2>وقت الاختبار الكامل</h2>
+        <span v-if="time>=0" class="timing-value"><bdi v-if="time">{{duration(time)}}</bdi><template v-else>بدون مؤقت</template></span>
       </div>
-      <div class="timing-range">
-        <input :id="sliderId" v-model.number="form.seconds" type="range" min="0" :max="secondsMax" step="1"
-          :style="{'--timer-fill':100*(form.seconds || 0)/secondsMax+'%'}"
-          aria-label="الوقت لكل سؤال بالثواني"
-          :aria-valuetext="form.seconds ? form.seconds+' ثانية لكل سؤال' : 'بدون مؤقت'">
-        <div class="timing-scale" aria-hidden="true"><span>0</span><span>30</span><span>60</span><span>90</span></div>
+      <label>مدة الاختبار
+        <select :value="form.timeCustom ? 'custom' : form.timeMinutes" @change="setTime($event.target.value)">
+          <option v-for="minutes in timePresets" :key="minutes" :value="minutes">{{minutes ? minutes+' دقيقة' : 'بدون وقت'}}</option>
+          <option value="custom">مدة مخصصة</option>
+        </select>
+      </label>
+      <div v-if="form.timeCustom" class="setup-format">
+        <label>دقائق الاختبار
+          <input v-model.number="form.timeMinutes" type="number" min="0" :max="form.mode==='speed' ? 60 : undefined" step="1" inputmode="numeric" dir="ltr">
+        </label>
+        <label>ثواني إضافية
+          <input v-model.number="form.timeSeconds" type="number" min="0" max="59" step="1" inputmode="numeric" dir="ltr">
+        </label>
       </div>
     </div>
   </section>
@@ -62,9 +71,9 @@ const countDisabled = value => typeof value==='number' ? value>props.available :
 .timing-group + .timing-group {padding-block-start:1.05rem;border-top:1px solid var(--border)}
 .timing-heading {display:flex;flex-wrap:wrap;align-items:center;gap:.55rem .7rem}
 .timing-heading .icon-box {flex:none}
-.timing-heading .muted {font-weight:500;font-size:.88rem}
 .timing-counts {
   display:grid;
+  grid-template-columns:repeat(auto-fit,minmax(min(100%,9rem),1fr));
   gap:.4rem;
   padding:0;
   margin:0;
@@ -100,47 +109,4 @@ const countDisabled = value => typeof value==='number' ? value>props.available :
   font-weight:800;
   font-variant-numeric:tabular-nums;
 }
-.timing-range {padding-inline:.15rem}
-.timing-range input {
-  --timer-track:linear-gradient(to left,var(--control-accent) 0 var(--timer-fill),color-mix(in srgb,var(--accent) 10%,var(--border)) var(--timer-fill) 100%);
-  appearance:none;
-  -webkit-appearance:none;
-  display:block;
-  width:100%;
-  max-width:none;
-  height:2rem;
-  margin:0;
-  padding:0;
-  border:0;
-  border-radius:.8rem;
-  background:transparent;
-  cursor:grab;
-}
-.timing-range input:active {cursor:grabbing}
-.timing-range input::-webkit-slider-runnable-track {height:.55rem;border-radius:2rem;background:var(--timer-track)}
-.timing-range input::-moz-range-track {height:.55rem;border-radius:2rem;background:var(--timer-track)}
-.timing-range input::-webkit-slider-thumb {
-  appearance:none;
-  -webkit-appearance:none;
-  width:1.27rem;
-  height:1.27rem;
-  margin-block-start:-.36rem;
-  border:2px solid var(--card);
-  border-radius:50%;
-  background:var(--control-accent);
-  box-shadow:0 0 0 1px var(--control-accent),0 2px 9px #0003;
-  transition:transform .16s ease;
-}
-.timing-range input::-moz-range-thumb {
-  width:1rem;
-  height:1rem;
-  border:2px solid var(--card);
-  border-radius:50%;
-  background:var(--control-accent);
-  box-shadow:0 0 0 1px var(--control-accent),0 2px 9px #0003;
-  transition:transform .16s ease;
-}
-.timing-range input:is(:hover,:focus-visible)::-webkit-slider-thumb {transform:scale(1.13)}
-.timing-range input:is(:hover,:focus-visible)::-moz-range-thumb {transform:scale(1.13)}
-.timing-scale {display:flex;justify-content:space-between;color:var(--muted);font-size:.8rem;margin-inline:.45rem}
 </style>

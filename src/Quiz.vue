@@ -1,8 +1,8 @@
 <script setup>
 import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue'
-import { ArrowLeft, ArrowRight, Bookmark, Clock3, Grid2X2, LogOut, Send, UserRound } from '@lucide/vue'
+import { ArrowLeft, ArrowRight, Bookmark, Clock3, Grid2X2, LogOut, UserRound } from '@lucide/vue'
 import NumericKeypad from './NumericKeypad.vue'
-import { arithmeticParts, defaultNumericDelay, isNumericAnswer, numericAdvanceFor, numericKind } from './numeric'
+import { arithmeticParts, defaultNumericDelay, isNumericAnswer, numericKind } from './numeric'
 import { answerCorrect, answered, duration } from './model'
 const props = defineProps({run:Object,now:Number,blocked:Boolean})
 const emit = defineEmits(['answer','move','mark','submit','exit','keyboard'])
@@ -11,6 +11,7 @@ const count = computed(() => props.run.questions.filter(q => answered(props.run.
 const percent = computed(() => Math.round(100*count.value/props.run.questions.length))
 const deadline = computed(() => props.run.questionDeadline || props.run.deadline)
 const remaining = computed(() => Math.max(0,Math.ceil((deadline.value-props.now)/1000)))
+const timeWarning=computed(()=>remaining.value<=Math.min(30,Math.max(3,Math.ceil((props.run.minutes || 0)*15))))
 const map = ref(false)
 const feedback=ref('')
 const focusMode=computed(()=>['practice','errors'].includes(props.run.mode))
@@ -33,7 +34,6 @@ const kind=computed(()=>numericKind(current.value))
 const siteKeyboard=computed(()=>props.run.options.numericKeyboard!=='device')
 const expression=computed(()=>kind.value && arithmeticParts(current.value.text))
 const delay=computed(()=>props.run.options.numericDelay || defaultNumericDelay)
-const advanceAt=ref(0)
 const readyAnswer=computed(()=>isNumericAnswer(props.run.answers[current.value.id]))
 const numericInput=ref(null)
 const keyboardInset=ref(0)
@@ -41,7 +41,6 @@ let advanceTimer
 let advancing=false
 function cancelAdvance() {
   clearTimeout(advanceTimer)
-  advanceAt.value=0
 }
 watch([current,()=>props.blocked],cancelAdvance,{flush:'sync'})
 function focusNumeric() {
@@ -55,7 +54,7 @@ function switchKeyboard() {
   const mode=siteKeyboard.value ? 'device' : 'site'
   emit('keyboard',mode)
   // Update and focus during the tap, while iOS still grants keyboard activation.
-  numericInput.value?.setAttribute('inputmode',mode==='site' ? 'none' : kind.value==='integer' ? 'numeric' : 'decimal')
+  numericInput.value?.setAttribute('inputmode',mode==='site' ? 'none' : 'text')
   if (mode==='device') numericInput.value?.focus()
   else numericInput.value?.blur()
 }
@@ -96,26 +95,29 @@ function move(i) {
     nextTick(()=>{advancing=false})
   }
 }
-function submit() {
+function submit(automatic=false) {
   cancelAdvance()
   if (advancing || props.blocked) return
   advancing=true
-  emit('submit')
+  emit('submit',automatic)
   nextTick(()=>{advancing=false})
 }
 function advanceNumber() {
   if (advancing || props.blocked || !readyAnswer.value) return
   if (nextQuestion.value>=0) move(nextQuestion.value)
-  else submit()
+  else submit(true)
+}
+function selectAnswer(value) {
+  emit('answer',value)
+  if (nextQuestion.value<0 && props.run.answers[current.value.id]===value) submit(true)
 }
 function editNumber(value,composing=false) {
   cancelAdvance()
   if (advancing || props.blocked || props.run.locked[current.value.id]) return
   const id=current.value.id
   emit('answer',value)
-  if (!composing && numericAdvanceFor(props.run.options,props.run.mode) && isNumericAnswer(value)) {
+  if (!composing && isNumericAnswer(value)) {
     const attempt=props.run.id
-    advanceAt.value=Date.now()+delay.value
     advanceTimer=setTimeout(()=>{
       cancelAdvance()
       if (!document.hidden && !props.blocked && props.run.id===attempt &&
@@ -125,8 +127,7 @@ function editNumber(value,composing=false) {
 }
 function pressNumber(key) {
   const value=props.run.answers[current.value.id] || ''
-  editNumber(key==='delete' ? value.slice(0,-1) : key==='clear' ? '' : key==='-' ?
-    (value.startsWith('-') ? value.slice(1) : '-'+value) : value+key)
+  editNumber(key==='delete' ? value.slice(0,-1) : value+key)
 }
 </script>
 <template>
@@ -149,7 +150,8 @@ function pressNumber(key) {
       </div>
       <div class="quiz-meta">
         <span v-if="run.options.count" class="pill">السؤال {{run.pos+1}} من {{run.questions.length}}</span>
-        <span v-if="deadline && run.options.clock" class="pill row" :aria-label="run.seconds ? 'الوقت المتبقي للسؤال' : 'الوقت المتبقي للاختبار'"><Clock3 :size="17"/><bdi>{{run.seconds ? remaining+' ث' : duration(remaining)}}</bdi></span>
+        <span v-if="deadline && (run.options.clock || run.streamlined)" class="pill row" :class="{'quiz-time-warning':timeWarning}"
+          :aria-label="run.seconds ? 'الوقت المتبقي للسؤال' : 'الوقت المتبقي للاختبار'"><Clock3 :size="17"/><bdi>{{run.seconds ? remaining+' ث' : duration(remaining)}}</bdi></span>
         <button @click="cancelAdvance();emit('exit')"><LogOut :size="17"/> خروج</button>
       </div>
     </section>
@@ -163,28 +165,26 @@ function pressNumber(key) {
         </h2>
         <img v-if="current.image" class="question-image" :src="current.image" alt="صورة السؤال">
         <input v-if="kind" ref="numericInput" class="numeric-answer" type="text"
-          :inputmode="siteKeyboard ? 'none' : kind==='integer' ? 'numeric' : 'decimal'"
+          :inputmode="siteKeyboard ? 'none' : 'text'"
           autocomplete="off" autocapitalize="off" autocorrect="off" :spellcheck="false" enterkeyhint="next"
           :value="run.answers[current.id] || ''" :disabled="run.locked[current.id]"
-          aria-label="إجابتك" placeholder="الناتج" dir="ltr" @blur="keyboardInset=0" @input="editNumber($event.target.value,$event.isComposing)" @compositionend="editNumber($event.target.value)" @keydown.enter.prevent="!$event.repeat && advanceNumber()">
+          aria-label="إجابتك" placeholder="الناتج" dir="ltr" @blur="keyboardInset=0" @input="editNumber($event.target.value,$event.isComposing)" @compositionend="editNumber($event.target.value)" @keydown.enter.prevent="!$event.repeat && !$event.isComposing && advanceNumber()">
         <div v-if="kind" class="numeric-controls">
           <button type="button" class="text-button" @click="switchKeyboard">استخدم {{siteKeyboard?'لوحة الجهاز':'لوحة الموقع'}}</button>
-          <div class="numeric-countdown" aria-hidden="true">
-            <progress v-if="advanceAt" :value="Math.max(0,Math.min(delay,advanceAt-now))" :max="delay" aria-label="الوقت قبل الانتقال التلقائي"></progress>
-          </div>
-          <NumericKeypad :kind="kind" :disabled="run.locked[current.id]" :incomplete="!readyAnswer" @key="pressNumber" @next="advanceNumber"/>
+          <NumericKeypad :kind="kind" :disabled="run.locked[current.id]" @key="pressNumber"/>
         </div>
         <textarea v-if="current.type==='text' && !kind" :value="run.answers[current.id] || ''" :disabled="run.locked[current.id]" rows="4" dir="auto" aria-label="إجابتك" placeholder="اكتب إجابتك هنا" @input="emit('answer',$event.target.value)"/>
-        <button v-for="(o,i) in current.options" :key="o.id" class="answer" :class="{selected:run.answers[current.id]===o.id}" :aria-pressed="run.answers[current.id]===o.id" :disabled="run.locked[current.id]" @click="emit('answer',o.id)">
+        <button v-for="(o,i) in current.options" :key="o.id" class="answer" :class="{selected:run.answers[current.id]===o.id}" :aria-pressed="run.answers[current.id]===o.id" :disabled="run.locked[current.id]" @click="selectAnswer(o.id)">
           <span class="option-number">{{i+1}}</span>{{o.text}}<img v-if="o.image" class="attachment" :src="o.image" alt="صورة الخيار">
         </button>
         <div class="row wrap">
           <button v-if="run.options.back" :disabled="!canMove(previousQuestion)" @click="move(previousQuestion)"><ArrowRight :size="17"/> السابق</button>
-          <button v-if="nextQuestion>=0 && !(focusMode && kind && siteKeyboard)" class="primary" :disabled="!canMove(nextQuestion)" @click="move(nextQuestion)">التالي <ArrowLeft :size="17"/></button>
+          <button v-if="nextQuestion>=0 && !kind" class="primary" :disabled="!canMove(nextQuestion)" @click="move(nextQuestion)">التالي <ArrowLeft :size="17"/></button>
+          <button v-if="nextQuestion<0 && !kind && current.type==='text'" class="primary"
+            :disabled="!answered(run.answers[current.id],current)" @click="submit(true)">تمت الكتابة</button>
           <button v-if="run.options.skip && nextQuestion>=0" @click="move(nextQuestion)">تخطي السؤال</button>
           <button v-if="run.options.mark" :class="{selected:isMarked(current.id)}" :aria-pressed="isMarked(current.id)" @click="emit('mark')"><Bookmark :size="17"/> مراجعة لاحقًا</button>
         </div>
-        <button class="finish-button" @click="submit"><Send :size="17"/> إنهاء الاختبار</button>
       </section>
       <aside v-if="run.options.map" id="quiz-map" class="panel question-map" :class="{open:map}">
         <h3>خريطة الأسئلة</h3>
@@ -205,11 +205,10 @@ function pressNumber(key) {
 .practice-feedback {text-align:center}
 .numerical {animation:none}
 .numerical h2,.numeric-answer {text-align:center}
-.numerical .numeric-answer {font-size:max(20px,1.4rem);max-width:26rem;justify-self:center}
-.numerical h2 {font-size:clamp(1.5rem,4.6vw,2.85rem);overflow-wrap:anywhere}
+.numerical .numeric-answer {font-size:max(22px,1.45rem);max-width:26rem;justify-self:center;border:0;background:color-mix(in srgb,var(--accent) 9%,var(--field))}
+.numerical h2 {font-size:clamp(1.65rem,5vw,3rem);overflow-wrap:anywhere}
+.quiz-time-warning {color:var(--bad);background:color-mix(in srgb,var(--bad) 12%,var(--field));border-color:var(--bad)}
 .numeric-controls {display:grid;justify-items:center;gap:.25rem;min-width:0}
-.numeric-countdown {inline-size:min(100%,32rem);block-size:5px}
-.numeric-countdown progress {display:block;width:100%;height:5px;accent-color:var(--control-accent)}
 .numeric-controls > button {min-height:44px}
 .quiz-header {
   display:flex;

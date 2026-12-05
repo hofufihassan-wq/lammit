@@ -28,16 +28,16 @@ test('quiz progress and review layout stay usable on desktop, tablet and phone',
   await expect(page.getByRole('button',{name:'مراجعة لاحقًا'})).toHaveCount(0)
   for (const count of [1,2,3]) {
     await page.getByRole('button',{name:/صح$/}).click()
-    await expect(progress).toHaveAttribute('aria-valuenow',String(count))
-    if (count<3) await page.getByRole('button',{name:'التالي',exact:true}).click()
+    if (count<3) {
+      await expect(progress).toHaveAttribute('aria-valuenow',String(count))
+      await page.getByRole('button',{name:'التالي',exact:true}).click()
+    }
   }
 
-  await page.getByRole('button',{name:'إنهاء الاختبار',exact:true}).click()
-  await expect(page.getByRole('heading',{name:'راجع إجاباتك'})).toBeVisible()
-  await expect(page.locator('.confirm-card')).toHaveCount(3)
-  await expect(page.locator('.confirm-answer p')).toHaveText(['صح','صح','صح'])
-  await expect(page.getByText('الإجابة الصحيحة',{exact:true})).toHaveCount(0)
-  await page.getByRole('button',{name:'تسليم الاختبار',exact:true}).click()
+  const overview=page.getByRole('region',{name:'ملخص الأسئلة'})
+  await expect(overview).toContainText('3 من 3 إجابات صحيحة')
+  await expect(overview.getByRole('listitem')).toHaveCount(3)
+  await expect(page.getByRole('button',{name:'تسليم الاختبار',exact:true})).toHaveCount(0)
   await expect(page.locator('.score-ring')).toHaveText('100٪')
   await expect(page.locator('.confetti i')).toHaveCount(28)
   await expect(page.locator('.review-row')).toHaveCount(3)
@@ -49,6 +49,7 @@ test('quiz progress and review layout stay usable on desktop, tablet and phone',
   for (const [width, count] of [[1280,3],[768,3],[390,2],[320,1]]) {
     await page.setViewportSize({width,height:900})
     expect(await columns()).toBe(count)
+    expect(await overview.getByRole('list').evaluate(node=>getComputedStyle(node).gridTemplateColumns.split(' ').length)).toBe(width<=359 ? 2 : 3)
     expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(width)
   }
   await page.emulateMedia({reducedMotion:'reduce'})

@@ -88,7 +88,7 @@ function finish(action) {
         </label>
         <button type="button" class="align-start" :aria-expanded="symbolsOpen" @click="symbolsOpen=!symbolsOpen">أرقام ورموز المسائل</button>
         <div v-if="symbolsOpen" class="manual-keys" dir="ltr" aria-label="لوحة كتابة المسائل" role="group">
-          <button v-for="symbol in '7894561230+−×÷.'" :key="symbol" type="button" @pointerdown.prevent @click="insertSymbol(symbol)">{{symbol}}</button>
+          <button v-for="symbol in '1234567890+−×÷.'" :key="symbol" type="button" @pointerdown.prevent @click="insertSymbol(symbol)">{{symbol}}</button>
           <button type="button" aria-label="حذف آخر رمز" @pointerdown.prevent @click="insertSymbol('delete')">⌫</button>
           <button type="button" @pointerdown.prevent @click="insertSymbol('\n')">سطر جديد</button>
         </div>

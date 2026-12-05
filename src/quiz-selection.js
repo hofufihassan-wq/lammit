@@ -86,6 +86,18 @@ export function mathTables(selection) {
   return {[operation]:operation!=='other' && tableNumbers.includes(number) ? [number] : []}
 }
 
+export function questionLevel(question,libraryId) {
+  if (['easy','medium','hard'].includes(question.difficulty)) return question.difficulty
+  const number=(question.libraryId || libraryId)===mathLibraryId ? questionFolder(question)?.number : 0
+  return number ? (number<=3 ? 'easy' : number<=7 ? 'medium' : 'hard') : ''
+}
+
+export function filterQuizQuestions(questions,form,libraryId) {
+  const level=form.level
+  const scoped=level ? questions.filter(question=>questionLevel(question,libraryId)===level) : questions
+  return filterQuestionsByType(scoped,form.questionType ?? form.options?.questionType,libraryId)
+}
+
 export function quizLibraryQuestions(library,form={}) {
   let questions=library?.questions || []
   if (library?.id===mathLibraryId) {
@@ -98,7 +110,7 @@ export function quizLibraryQuestions(library,form={}) {
       })
     }
   }
-  const formatted=filterQuestionsByType(questions,form.questionType ?? form.options?.questionType,library?.id)
+  const formatted=filterQuizQuestions(questions,form,library?.id)
   const ids=form.exact?.[library?.id]
   const exact=Array.isArray(ids) ? new Set(ids) : null
   return exact ? formatted.filter(q=>exact.has(q.sourceId || q.id)) : formatted

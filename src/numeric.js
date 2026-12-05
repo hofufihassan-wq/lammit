@@ -60,15 +60,8 @@ export function calculateExercise(parts) {
   return d===1n ? String(n) : n+'/'+d
 }
 
-export function numericAdvanceFor(options,mode) {
-  return options?.numericAdvance ?? ['practice','errors','speed'].includes(mode)
-}
-
-export function numericPreferences(options={},mode) {
-  const practice=['practice','errors'].includes(mode)
+export function numericPreferences(options={}) {
   return {
-    numericAdvance:practice && typeof options.practiceAdvance==='boolean' ? options.practiceAdvance :
-      typeof options.numericAdvance==='boolean' ? options.numericAdvance : null,
     numericDelay:numericDelays.includes(options.numericDelay) ? options.numericDelay : defaultNumericDelay,
     numericKeyboard:options.numericKeyboard==='device' ? 'device' : 'site'
   }

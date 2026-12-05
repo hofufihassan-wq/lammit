@@ -24,7 +24,35 @@ test('an old backup imports an untyped Arabic math prompt and rejects duplicate 
   const keyboard=page.getByRole('group',{name:'لوحة الأرقام',exact:true})
   await keyboard.getByRole('button',{name:'3',exact:true}).click()
   await keyboard.getByRole('button',{name:'5',exact:true}).click()
-  await keyboard.getByRole('button',{name:'اعتماد',exact:true}).click()
-  await page.getByRole('button',{name:'تسليم الاختبار',exact:true}).click()
+  await page.getByRole('textbox',{name:'إجابتك'}).press('Enter')
   await expect(page.locator('.score-ring')).toHaveText('100٪')
+})
+
+test('a saved legacy per-question timer resumes with its remaining time',async({page})=>{
+  const questions=[
+    {id:'a',type:'text',text:'1 + 1',accepted:['2'],points:1},
+    {id:'b',type:'text',text:'2 + 2',accepted:['4'],points:1}
+  ]
+  const library={id:'old',name:'اختبار قديم',questions}
+  const active={id:'legacy-run',name:'ليان',title:'اختبار قديم',libraries:[library.id],questions,
+    options:{autosave:true,clock:true},pos:0,answers:{},locked:{},marked:[],
+    started:Date.now(),deadline:0,seconds:20,questionDeadline:0,questionTime:{a:6000}}
+  const backup={version:1,libraries:[library],results:[],settings:{},active}
+  await page.goto('/')
+  const nav=page.getByRole('navigation',{name:'التنقل الرئيسي'})
+  await nav.getByRole('button',{name:'الإعدادات'}).click()
+  await page.getByLabel('استيراد نسخة احتياطية').setInputFiles({
+    name:'old-timer.json',mimeType:'application/json',buffer:Buffer.from(JSON.stringify(backup))
+  })
+  await page.getByRole('button',{name:'تأكيد الاستيراد'}).click()
+  await nav.getByRole('button',{name:'الرئيسية'}).click()
+  await page.clock.install()
+  await page.getByRole('button',{name:'استكمال الاختبار'}).click()
+  const timer=page.getByLabel('الوقت المتبقي للسؤال')
+  await expect(timer).toHaveText('6 ث')
+  await page.clock.runFor(6300)
+  await expect(page.getByRole('heading',{name:'2 + 2'})).toBeVisible()
+  await page.getByRole('button',{name:'4',exact:true}).click()
+  await page.clock.runFor(1100)
+  await expect(page.locator('.score-ring')).toHaveText('50٪')
 })

@@ -202,12 +202,6 @@ const clickSection = key => {
           <QuizOptions :options="settings"/>
           <fieldset class="stack">
             <legend>إدخال الإجابات الرقمية</legend>
-            <label>الانتقال التلقائي بعد كتابة العدد
-              <select v-model="settings.numericAdvance">
-                <option :value="null">حسب وضع الاختبار</option>
-                <option :value="true">مفعّل</option><option :value="false">متوقف</option>
-              </select>
-            </label>
             <label>مهلة التوقف بعد الكتابة
               <select v-model.number="settings.numericDelay">
                 <option v-for="delay in numericDelays" :key="delay" :value="delay">{{delay}} مللي ثانية</option>

@@ -12,7 +12,7 @@ test('grades Arabic digits, whole numbers, negatives, decimals and exact fractio
 })
 
 test('old prompt spellings are recognized and graded with the same exact numeric parser',async()=>{
-  const {arithmeticParts,calculateExercise,numericAdvanceFor,numericPreferences}=await import('../src/numeric.js')
+  const {arithmeticParts,calculateExercise,numericPreferences}=await import('../src/numeric.js')
   const examples=['5 × 7','5 * 7','5x7','٥ × ٧','كم ناتج 5 × 7؟','احسب 5 × 7','5 × 7 = ؟']
   for(const text of examples) {
     assert.equal(numericKind({text,type:'text'}),'integer')
@@ -24,8 +24,6 @@ test('old prompt spellings are recognized and graded with the same exact numeric
   assert.equal(calculateExercise(arithmeticParts('2 / 0')),null)
   assert.equal(numericKind({text:'اذكر مثالاً على 5 × 7',type:'text'}),'')
   assert.equal(numericKind({text:'مسألة بصيغة خاصة',numeric:'decimal',type:'text'}),'decimal')
-  assert.equal(numericAdvanceFor(numericPreferences(),'speed'),true)
-  assert.equal(numericAdvanceFor(numericPreferences(),'normal'),false)
-  assert.equal(numericAdvanceFor(numericPreferences({numericAdvance:false}),'practice'),false)
-  assert.equal(numericPreferences({numericAdvance:true,practiceAdvance:false},'practice').numericAdvance,false)
+  assert.equal(numericPreferences().numericDelay,1000)
+  assert.equal(numericPreferences({numericAdvance:false,numericDelay:1500}).numericDelay,1500)
 })

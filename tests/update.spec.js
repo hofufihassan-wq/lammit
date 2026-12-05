@@ -32,9 +32,9 @@ test('worker updates across releases without reloading a saved quiz',async({page
     await page.getByLabel('اسم المتسابق',{exact:true}).fill('حسن')
     await page.getByRole('checkbox',{name:'الرياضيات',exact:true}).check()
     await page.getByRole('button',{name:'ابدأ الاختبار'}).click()
-    await page.getByRole('group',{name:'لوحة الأرقام',exact:true}).getByRole('button',{name:'1',exact:true}).click()
+    await page.getByRole('textbox',{name:'إجابتك'}).pressSequentially('-')
     const field=page.getByRole('textbox',{name:'إجابتك'})
-    await expect(field).toHaveValue('1')
+    await expect(field).toHaveValue('-')
     upgrade=true
     await page.evaluate(async()=>{
       const change=new Promise(resolve=>navigator.serviceWorker.addEventListener('controllerchange',resolve,{once:true}))
@@ -42,12 +42,12 @@ test('worker updates across releases without reloading a saved quiz',async({page
       await change
     })
     await expect(release).toHaveAttribute('content','old')
-    await expect(field).toHaveValue('1')
+    await expect(field).toHaveValue('-')
     await page.getByRole('button',{name:'خروج',exact:true}).click()
     await page.getByRole('button',{name:'الخروج إلى الرئيسية'}).click()
     await page.getByRole('button',{name:'تحميل التحديث'}).click()
     await expect(release).toHaveAttribute('content','new')
     await page.getByRole('button',{name:'استكمال الاختبار'}).click()
-    await expect(field).toHaveValue('1')
+    await expect(field).toHaveValue('-')
   } finally {server.closeAllConnections();await new Promise(resolve=>server.close(resolve))}
 })
